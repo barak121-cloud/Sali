@@ -1,0 +1,23 @@
+# Personal test data: never committed (see tests/fixtures/README.md)
+*.local.json
+tests/fixtures/*.local.*
+
+# Secrets
+.env
+.env.*
+.dev.vars
+*.pem
+*.key
+
+# Build and tool output
+node_modules/
+dist/
+build/
+.expo/
+.wrangler/
+coverage/
+reports/
+__pycache__/
+.pytest_cache/
+*.log
+.DS_Store

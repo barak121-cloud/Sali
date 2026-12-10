@@ -1,0 +1,16 @@
+name = "sali-ai-proxy"
+main = "src/index.ts"
+compatibility_date = "2026-12-01"
+workers_dev = true
+
+# No request logging: the proxy must not keep request or response bodies.
+[observability]
+enabled = false
+
+[vars]
+ALLOWED_MODELS = "claude-haiku-5-5,claude-sonnet-5-5"
+MAX_TOKENS_CAP = "2048"
+# Set to the web app's address once it exists (M4). Device tokens are the real gate.
+ALLOWED_ORIGIN = "*"
+
+# Secrets (never in this file): ANTHROPIC_API_KEY, DEVICE_TOKENS
