@@ -180,7 +180,11 @@ async def run_chain(chain: str, name: str, city: str, work: Path) -> ChainReport
             rep.price_ok = True
             rep.item_count = len(items)
             rep.sample = [
-                {k: it.get(k, "") for k in ("itemcode", "itemname", "itemprice", "unitqty", "priceupdatedate")}
+                {
+                    "itemcode": it.get("itemcode", ""),
+                    "itemname": it.get("itemname") or it.get("itemnm", ""),
+                    "itemprice": it.get("itemprice", ""),
+                }
                 for it in items[:5]
             ]
         except Exception as e:  # noqa: BLE001
