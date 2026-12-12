@@ -2,7 +2,7 @@ name: price-feed
 
 # Builds the public price feed (DAT-1) every 2 hours, 06:00-22:00 Israel time,
 # and force-pushes it to the orphan branch `feed`. Cloudflare Workers Builds
-# deploys that branch as the static Worker `sali-feed`.
+# deploys that branch as the static Worker `sali-feed` (https://sali-feed.barak121.workers.dev).
 on:
   schedule:
     - cron: "0 4-20/2 * * *"
