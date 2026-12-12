@@ -1,0 +1,141 @@
+"""Daily public price feed for Sali (DAT-1).
+
+Downloads the latest PriceFull file of each online store that serves the
+user's area, from the chains whose transparency files are reachable from the
+cloud, and writes compact JSON that the app downloads:
+
+  <out>/index.json        list of stores, freshness, item counts
+  <out>/<chainId>.json    items of that chain's online store
+
+Only public price data is written. Nothing personal goes into the feed.
+
+Usage: python build_feed.py --out out/public
+"""
+
+from __future__ import annotations
+
+import argparse
+import asyncio
+import json
+import sys
+import tempfile
+import time
+from datetime import datetime, timezone
+from pathlib import Path
+
+from spike_reachability import download, parse_items, parse_stores
+
+# chainId -> (scraper enum name, Hebrew name, online store id)
+# Store ids come from the M0 (a) spike run of 2026-12-10.
+STORES = {
+    "rami-levy": ("RAMI_LEVY", "רמי לוי", "039"),
+    "shufersal": ("SHUFERSAL", "שופרסל", "413"),
+}
+STEP_TIMEOUT = 600
+FEED_VERSION = 1
+
+
+def _num(text: str | None) -> float | None:
+    try:
+        return round(float((text or "").strip()), 2)
+    except ValueError:
+        return None
+
+
+def compact_items(rows: list[dict[str, str]]) -> list[list]:
+    """[code, name, price, quantity, unit, manufacturer, weighted] per item.
+
+    Items without a positive price or a name are dropped. Duplicate codes keep
+    the latest PriceUpdateDate.
+    """
+    best: dict[str, tuple[str, list]] = {}
+    for r in rows:
+        code = (r.get("itemcode") or "").strip()
+        name = " ".join((r.get("itemname") or r.get("itemnm") or "").split())
+        price = _num(r.get("itemprice"))
+        if not code or not name or not price or price <= 0:
+            continue
+        qty = _num(r.get("quantity"))
+        unit = (r.get("unitqty") or r.get("unitofmeasure") or "").strip()
+        maker = " ".join((r.get("manufacturername") or "").split())
+        if maker in {"לא ידוע", "כללי", "unknown"}:
+            maker = ""
+        weighted = (r.get("bisweighted") or "0").strip() == "1"
+        updated = (r.get("priceupdatedate") or "").strip()
+        row = [code, name, price, qty, unit, maker, 1 if weighted else 0]
+        if code not in best or updated >= best[code][0]:
+            best[code] = (updated, row)
+    return [v[1] for v in sorted(best.values(), key=lambda t: t[1][0])]
+
+
+async def build_store(chain_id: str, work: Path) -> tuple[dict, list[list] | None]:
+    enum, name, store_id = STORES[chain_id]
+    meta: dict = {"chainId": chain_id, "chain": name, "storeId": store_id, "ok": False}
+    started = time.monotonic()
+    try:
+        files = await asyncio.wait_for(
+            download(enum, work / chain_id, "PRICE_FULL_FILE", int(store_id)), STEP_TIMEOUT
+        )
+        rows: list[dict[str, str]] = []
+        for f in files:
+            rows.extend(parse_items(f))
+        items = compact_items(rows)
+        if not items:
+            raise RuntimeError("PriceFull had no usable items")
+        meta.update(ok=True, items=len(items), seconds=round(time.monotonic() - started, 1))
+        try:
+            stores = await asyncio.wait_for(download(enum, work / f"{chain_id}-stores", "STORE_FILE"), 120)
+            for s in parse_stores(stores[0]):
+                if s.get("storeid", "").lstrip("0") == store_id.lstrip("0"):
+                    meta["storeName"] = s.get("storename", "")
+                    break
+        except Exception:  # noqa: BLE001 - the store name is optional
+            pass
+        return meta, items
+    except Exception as e:  # noqa: BLE001
+        meta["error"] = f"{type(e).__name__}: {e}"[:300]
+        return meta, None
+
+
+def write_feed(out: Path, results: list[tuple[dict, list[list] | None]], previous: dict | None) -> dict:
+    out.mkdir(parents=True, exist_ok=True)
+    now = datetime.now(timezone.utc).isoformat(timespec="seconds")
+    prev_by_chain = {s["chainId"]: s for s in (previous or {}).get("stores", [])}
+    stores = []
+    for meta, items in results:
+        if items is not None:
+            meta["updatedAt"] = now
+            (out / f'{meta["chainId"]}.json').write_text(
+                json.dumps({"v": FEED_VERSION, "chainId": meta["chainId"], "storeId": meta["storeId"],
+                            "updatedAt": now, "fields": ["code", "name", "price", "qty", "unit", "maker", "weighted"],
+                            "items": items}, ensure_ascii=False, separators=(",", ":")),
+                encoding="utf-8",
+            )
+        elif meta["chainId"] in prev_by_chain and (out / f'{meta["chainId"]}.json').exists():
+            # Keep the last good file and its timestamp; the app shows it as stale.
+            old = prev_by_chain[meta["chainId"]]
+            meta.update({k: old[k] for k in ("updatedAt", "items", "storeName") if k in old})
+        stores.append(meta)
+    index = {"v": FEED_VERSION, "generatedAt": now, "stores": stores}
+    (out / "index.json").write_text(json.dumps(index, ensure_ascii=False, indent=1), encoding="utf-8")
+    return index
+
+
+async def main() -> int:
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--out", type=Path, required=True)
+    args = ap.parse_args()
+    previous = None
+    idx = args.out / "index.json"
+    if idx.exists():
+        previous = json.loads(idx.read_text(encoding="utf-8"))
+    with tempfile.TemporaryDirectory() as tmp:
+        results = [await build_store(c, Path(tmp)) for c in STORES]
+    index = write_feed(args.out, results, previous)
+    for s in index["stores"]:
+        print(f'{s["chainId"]}: ok={s["ok"]} items={s.get("items")} {s.get("error", "")}')
+    return 0 if any(s["ok"] for s in index["stores"]) else 1
+
+
+if __name__ == "__main__":
+    sys.exit(asyncio.run(main()))
