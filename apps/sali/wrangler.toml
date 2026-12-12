@@ -1,0 +1,12 @@
+# iPhone web app (home-screen app), deployed by Cloudflare Workers Builds on every push to main.
+# Worker "sali-app", root directory /apps/sali. Static files only; no server code, no logs of user data.
+name = "sali-app"
+compatibility_date = "2026-12-01"
+workers_dev = true
+
+[assets]
+directory = "./dist"
+not_found_handling = "single-page-application"
+
+[observability]
+enabled = false

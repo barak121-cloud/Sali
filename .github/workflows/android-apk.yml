@@ -1,0 +1,80 @@
+name: android-apk
+
+# Builds the Android APK on EAS Build (free tier, about 15 Android builds a month).
+# Runs on demand, or on a push to main whose commit message contains [apk].
+# Needs the repository secret EXPO_TOKEN (SETUP.md). The download link is written
+# to the run summary and to the branch `builds` (builds/android-latest.json).
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+
+permissions:
+  contents: write
+
+concurrency:
+  group: android-apk
+  cancel-in-progress: false
+
+jobs:
+  apk:
+    if: github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[apk]')
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    env:
+      HAS_TOKEN: ${{ secrets.EXPO_TOKEN != '' }}
+    steps:
+      - name: Waiting for EXPO_TOKEN
+        if: env.HAS_TOKEN != 'true'
+        run: |
+          echo "::error::Add the repository secret EXPO_TOKEN (see SETUP.md), then run this workflow again."
+          exit 1
+
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+
+      - run: npm ci
+
+      - name: Tests
+        run: npm test
+
+      - uses: expo/expo-github-action@v8
+        with:
+          eas-version: latest
+          token: ${{ secrets.EXPO_TOKEN }}
+
+      - name: Link the EAS project
+        working-directory: apps/sali
+        run: eas init --non-interactive --force
+
+      - name: Build APK
+        working-directory: apps/sali
+        run: |
+          eas build --platform android --profile apk --non-interactive --wait --json > build.json
+          node -e '
+            const b = JSON.parse(require("fs").readFileSync("build.json","utf8"))[0];
+            const out = { id: b.id, status: b.status, version: b.appVersion, apk: b.artifacts && b.artifacts.buildUrl,
+              page: `https://expo.dev/accounts/${b.project?.ownerAccount?.name}/projects/${b.project?.slug}/builds/${b.id}`,
+              createdAt: b.createdAt, commit: process.env.GITHUB_SHA };
+            require("fs").writeFileSync("android-latest.json", JSON.stringify(out, null, 1));
+            console.log(out);'
+          {
+            echo "### APK"
+            echo ""
+            node -e 'const o=require("./android-latest.json"); console.log(`- הורדה: ${o.apk}\n- דף הבנייה: ${o.page}`)'
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Publish link to branch builds
+        working-directory: apps/sali
+        run: |
+          pub=$(mktemp -d)
+          cp android-latest.json "$pub/"
+          cd "$pub"
+          git init -q -b builds
+          git add -A
+          git -c user.name="sali-builds" -c user.email="sali-builds@users.noreply.github.com" commit -qm "android build $(date -u +%FT%RZ)"
+          git push -f "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" builds:builds

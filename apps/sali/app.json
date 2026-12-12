@@ -1,0 +1,43 @@
+{
+  "expo": {
+    "name": "סלי",
+    "slug": "sali",
+    "scheme": "sali",
+    "version": "0.1.0",
+    "orientation": "portrait",
+    "icon": "./assets/icon.png",
+    "userInterfaceStyle": "automatic",
+    "ios": {
+      "supportsTablet": false
+    },
+    "android": {
+      "package": "il.sali.app",
+      "adaptiveIcon": {
+        "backgroundColor": "#0071E3",
+        "foregroundImage": "./assets/android-icon-foreground.png",
+        "backgroundImage": "./assets/android-icon-background.png",
+        "monochromeImage": "./assets/android-icon-monochrome.png"
+      },
+      "predictiveBackGestureEnabled": false
+    },
+    "web": {
+      "output": "single",
+      "favicon": "./assets/favicon.png",
+      "name": "סלי",
+      "shortName": "סלי",
+      "lang": "he",
+      "dir": "rtl",
+      "display": "standalone",
+      "themeColor": "#F2F2F7",
+      "backgroundColor": "#F2F2F7"
+    },
+    "plugins": [
+      "expo-router",
+      "expo-sqlite",
+      ["expo-localization", { "supportsRTL": true, "forcesRTL": true }]
+    ],
+    "experiments": {
+      "typedRoutes": false
+    }
+  }
+}

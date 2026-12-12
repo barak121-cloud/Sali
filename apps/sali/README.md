@@ -1,3 +1,8 @@
 # apps/sali
 
-The Expo app for both phones: an Android build and a web build for iPhone. Starts in M4 (see CLAUDE.md).
+סלי 0.1: סל, חיפוש בקובץ המחירים, השוואה בין רמי לוי לשופרסל, הגדרות משלוח, ובאנדרואיד מסך בדיקת סוכן.
+
+- אנדרואיד: APK דרך EAS Build (workflow `android-apk`).
+- אייפון: אפליקציית רשת למסך הבית, Worker `sali-app` ב-Cloudflare (נבנה אוטומטית מכל דחיפה ל-main).
+
+פיתוח: `npm install` בשורש הריפו, ואז `npx expo start` בתיקייה הזו. בדיקות: `npm test` בשורש.
