@@ -1,35 +1,35 @@
 # הגדרה חד-פעמית: מפתחות וסודות
 
-כל המפתחות נכנסים **רק** ל-GitHub Secrets של הריפו. הם לא נכתבים בצ'אט, בקוד או בקובץ.
+מפתחות לא נכתבים בצ'אט, בקוד או בקובץ. כל מפתח נשמר רק במקום שבו משתמשים בו.
 
-**איפה מוסיפים סוד:** בריפו `sali` ב-GitHub: Settings ← Secrets and variables ← Actions ← New repository secret. בשדה Name כותבים את השם בדיוק כמו בטבלה, ובשדה Secret מדביקים את הערך.
-
-| שם הסוד | מאיפה | מתי צריך |
+| סוד | איפה הוא נשמר | מתי צריך |
 |---|---|---|
-| `ANTHROPIC_API_KEY` | Claude Console | עכשיו (שרת הביניים) |
-| `CLOUDFLARE_API_TOKEN` | Cloudflare | עכשיו (שרת הביניים) |
-| `CLOUDFLARE_ACCOUNT_ID` | Cloudflare | עכשיו (שרת הביניים) |
-| `EXPO_TOKEN` | Expo | בשלב M4 (בניית האפליקציה לאנדרואיד) |
+| `ANTHROPIC_API_KEY` | ב-Cloudflare, כסוד של ה-Worker `sali` | עכשיו (שרת הביניים) |
+| `DEVICE_TOKENS` | ב-Cloudflare, כסוד של ה-Worker `sali` | בשלב M6 (הבוט). עד אז השרת דוחה כל בקשה, וזה מכוון |
+| `EXPO_TOKEN` | ב-GitHub Secrets של הריפו | בשלב M4 (בניית האפליקציה לאנדרואיד) |
+
+## איך שרת הביניים עולה לאוויר
+
+Cloudflare מחובר לריפו (Workers Builds). כל דחיפה ל-main בונה ומעלה את ה-Worker `sali` מהתיקייה `services/ai-proxy`. אין צורך בטוקן של Cloudflare ב-GitHub. GitHub Actions רק מריץ את הבדיקות של השרת.
+
+כתובת השרת: https://sali.barak121.workers.dev
+בדיקת תקינות: https://sali.barak121.workers.dev/health
 
 ## 1. מפתח Anthropic
 
-1. נכנסים ל-https://platform.claude.com ומתחברים.
-2. פותחים את דף מפתחות ה-API: https://platform.claude.com/settings/keys
-3. Create key. שם: `sali-proxy`. תוקף: לבחירתך.
-4. מעתיקים את המפתח (מתחיל ב-`sk-ant-`). הוא מוצג **פעם אחת בלבד**.
-5. מוסיפים אותו כסוד `ANTHROPIC_API_KEY`.
+1. נכנסים ל-https://platform.claude.com/settings/keys
+2. Create key. שם: `sali-proxy`.
+3. מעתיקים את המפתח (מתחיל ב-`sk-ant-`). הוא מוצג **פעם אחת בלבד**.
+4. ב-Cloudflare: Workers & Pages ← `sali` ← Settings ← Variables and secrets ← Add.
+5. Type: **Secret**. Name: `ANTHROPIC_API_KEY`. Value: מדביקים את המפתח. לוחצים Deploy.
 6. מגדירים תקרת הוצאה חודשית: https://platform.claude.com/spending/spend-limits
 
-## 2. Cloudflare
+אחרי זה, בדיקת התקינות מחזירה `"keyConfigured": true`.
 
-1. נכנסים פעם אחת ל-Workers & Pages בדשבורד (זה מפעיל את כתובת ה-workers.dev של החשבון).
-2. **Account ID:** באותו דף, באזור Account Details, כפתור ההעתקה ליד Account ID. מוסיפים כסוד `CLOUDFLARE_ACCOUNT_ID`.
-3. **API Token:** My Profile ← API Tokens ← Create Token ← התבנית **Edit Cloudflare Workers** ← Use template ← Continue to summary ← Create Token. מעתיקים ומוסיפים כסוד `CLOUDFLARE_API_TOKEN`.
+## 2. Expo (רק בשלב M4)
 
-## 3. Expo (רק בשלב M4)
+expo.dev ← Account settings ← Access tokens ← Create token. מוסיפים ב-GitHub: Settings ← Secrets and variables ← Actions ← New repository secret, בשם `EXPO_TOKEN`.
 
-expo.dev ← Account settings ← Access tokens ← Create token. מוסיפים כסוד `EXPO_TOKEN`.
+## הגנה
 
-## אחרי שהסודות בפנים
-
-ב-GitHub: Actions ← ai-proxy ← Run workflow. אם הכול תקין, בסוף הריצה מופיעה כתובת השרת, ובדיקת התקינות מחזירה `ok: true`. שרת הביניים דוחה כל בקשה בלי קוד מכשיר, כך שהמפתח מוגן גם לפני שהאפליקציה קיימת.
+שרת הביניים דוחה כל בקשה בלי קוד מכשיר מוכר (`DEVICE_TOKENS`), כך שהמפתח מוגן גם לפני שהאפליקציה קיימת. השרת לא שומר תוכן של בקשות ותשובות.

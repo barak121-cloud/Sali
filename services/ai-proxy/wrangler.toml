@@ -1,4 +1,6 @@
-name = "sali-ai-proxy"
+# Deployed by Cloudflare Workers Builds on every push to main (Worker "sali",
+# root directory /services/ai-proxy). The name must match the Worker in Cloudflare.
+name = "sali"
 main = "src/index.ts"
 compatibility_date = "2026-12-01"
 workers_dev = true
@@ -13,4 +15,5 @@ MAX_TOKENS_CAP = "2048"
 # Set to the web app's address once it exists (M4). Device tokens are the real gate.
 ALLOWED_ORIGIN = "*"
 
-# Secrets (never in this file): ANTHROPIC_API_KEY, DEVICE_TOKENS
+# Secrets (never in this file or in GitHub): ANTHROPIC_API_KEY, DEVICE_TOKENS.
+# Set them in Cloudflare: Worker sali > Settings > Variables and secrets > Add > Secret.

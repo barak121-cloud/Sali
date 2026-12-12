@@ -1,8 +1,8 @@
 name: ai-proxy
 
-# Tests the AI proxy, then deploys it to Cloudflare Workers when the secrets exist.
-# Secrets (repo Settings > Secrets and variables > Actions):
-#   CLOUDFLARE_API_TOKEN, CLOUDFLARE_ACCOUNT_ID, ANTHROPIC_API_KEY
+# Unit tests for the AI proxy. Deployment is done by Cloudflare Workers Builds
+# (Worker "sali", root directory /services/ai-proxy), which deploys every push to main.
+# The Anthropic key is a secret of the Worker in Cloudflare, not a GitHub secret.
 on:
   workflow_dispatch:
   push:
@@ -25,37 +25,3 @@ jobs:
       - name: Unit tests
         working-directory: services/ai-proxy
         run: npm test
-
-  deploy:
-    needs: test
-    runs-on: ubuntu-latest
-    env:
-      READY: ${{ secrets.CLOUDFLARE_API_TOKEN != '' && secrets.CLOUDFLARE_ACCOUNT_ID != '' && secrets.ANTHROPIC_API_KEY != '' }}
-    steps:
-      - uses: actions/checkout@v4
-
-      - name: Waiting for secrets
-        if: env.READY != 'true'
-        run: echo "::notice::Deploy skipped. Add CLOUDFLARE_API_TOKEN, CLOUDFLARE_ACCOUNT_ID and ANTHROPIC_API_KEY as repository secrets, then re-run this workflow."
-
-      - name: Deploy
-        if: env.READY == 'true'
-        id: deploy
-        uses: cloudflare/wrangler-action@v3
-        with:
-          apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
-          accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
-          workingDirectory: services/ai-proxy
-          secrets: |
-            ANTHROPIC_API_KEY
-        env:
-          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
-
-      - name: Smoke test
-        if: env.READY == 'true'
-        run: |
-          url="${{ steps.deploy.outputs.deployment-url }}"
-          echo "Deployed to $url"
-          curl -fsS "$url/health"
-          code=$(curl -s -o /dev/null -w '%{http_code}' -X POST "$url/v1/messages" -d '{}')
-          test "$code" = "401" && echo "Unknown devices are refused (401), as expected."
