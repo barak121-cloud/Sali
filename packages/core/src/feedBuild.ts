@@ -4,12 +4,14 @@ import type { RawPromo } from "./promo.ts";
 
 export type RawItem = [string, string, number, number | null, string, string, 0 | 1];
 
-const TAG = /<([A-Za-z_][\w.-]*)(?:\s[^>]*)?>([^<]*)<\/\1>/g;
+// Closing tags may carry spaces before ">" (Hazi Hinam writes "</StoreName >").
+const TAG = /<([A-Za-z_][\w.-]*)(?:\s[^>]*)?>([^<]*)<\/\1\s*>/g;
 
 function decodeEntities(s: string): string {
   return s
     .replace(/&quot;/g, '"').replace(/&apos;/g, "'").replace(/&lt;/g, "<").replace(/&gt;/g, ">")
-    .replace(/&#(\d+);/g, (_, n) => String.fromCharCode(Number(n))).replace(/&amp;/g, "&");
+    .replace(/&#(\d+);/g, (_, n) => String.fromCharCode(Number(n)))
+    .replace(/&#x([0-9a-f]+);/gi, (_, n) => String.fromCharCode(parseInt(n, 16))).replace(/&amp;/g, "&");
 }
 
 /** Leaf fields of one XML block, tag names lowercased; first occurrence wins. */
@@ -24,7 +26,7 @@ export function leafFields(block: string): Record<string, string> {
 
 /** Every block whose element name matches `name` (case-insensitive). */
 export function blocks(xml: string, name: string): string[] {
-  const re = new RegExp(`<${name}(?:\\s[^>]*)?>([\\s\\S]*?)</${name}>`, "gi");
+  const re = new RegExp(`<${name}(?:\\s[^>]*)?>([\\s\\S]*?)</${name}\\s*>`, "gi");
   return [...xml.matchAll(re)].map((m) => m[1]);
 }
 
@@ -39,11 +41,25 @@ export function parseStoresXml(xml: string): Record<string, string>[] {
 
 const ONLINE_WORDS = ["אונליין", "online", "אינטרנט", "משלוחים", "מרלוג"];
 
+/** Online-capable stores, best first: an online word in the name ("אינטרנט", "אונליין"…),
+ * then store type 2 (online), then type 3 (mixed). Live data, Dec 2026: Victory 097 "אינטרנט" (type 2)
+ * beats 077 "לוד נתב"ג" (type 3); Carrefour 471 "קרפור אונליין" beats 473 "@ קוויק" (both type 2). */
 export function onlineStores(stores: Record<string, string>[]): Record<string, string>[] {
-  return stores.filter((s) => {
+  const rank = (s: Record<string, string>): number => {
     const name = (s.storename ?? "").toLowerCase();
-    return ["2", "3"].includes((s.storetype ?? "").trim()) || ONLINE_WORDS.some((w) => name.includes(w));
-  });
+    const type = (s.storetype ?? "").trim();
+    const word = ONLINE_WORDS.some((w) => name.includes(w));
+    if (word && type !== "1") return 0;
+    if (word) return 1;
+    if (type === "2") return 2;
+    if (type === "3") return 3;
+    return 9;
+  };
+  return stores
+    .map((s, i) => ({ s, i, r: rank(s) }))
+    .filter((x) => x.r < 9)
+    .sort((a, b) => a.r - b.r || a.i - b.i)
+    .map((x) => x.s);
 }
 
 export function compactItemsXml(xml: string): RawItem[] {
@@ -54,10 +70,10 @@ export function compactItemsXml(xml: string): RawItem[] {
     const name = (r.itemname ?? r.itemnm ?? "").split(/\s+/).join(" ").trim();
     const price = num(r.itemprice);
     if (!code || !name || !price || price <= 0) continue;
-    let maker = (r.manufacturername ?? "").split(/\s+/).join(" ").trim();
+    let maker = (r.manufacturername ?? r.manufacturename ?? "").split(/\s+/).join(" ").trim();
     if (["לא ידוע", "כללי", "unknown"].includes(maker)) maker = "";
     const row: RawItem = [code, name, price, num(r.quantity), (r.unitqty ?? r.unitofmeasure ?? "").trim(), maker, r.bisweighted?.trim() === "1" ? 1 : 0];
-    const updated = (r.priceupdatedate ?? "").trim();
+    const updated = (r.priceupdatedate ?? r.priceupdatetime ?? "").trim();
     const prev = best.get(code);
     if (!prev || updated >= prev.updated) best.set(code, { updated, row });
   }
@@ -104,7 +120,8 @@ export function setPrice(dp: number, q: number, f: Record<string, string>, full:
 export function compactPromosXml(xml: string, prices: Map<string, number>, today: string): RawPromo[] {
   const out: RawPromo[] = [];
   for (const b of blocks(xml, "Promotion")) {
-    const itemsXml = blocks(b, "Item");
+    // Most chains: <Item>; Hazi Hinam: <PromotionItem> with the reward fields inside it.
+    const itemsXml = blocks(b, "Item").length ? blocks(b, "Item") : blocks(b, "PromotionItem");
     const head = b.replace(/<PromotionItems[\s\S]*?<\/PromotionItems>/gi, "").replace(/<Clubs[\s\S]*?<\/Clubs>/gi, "");
     const f = leafFields(head);
     if (f.additionaliscoupon === "1" || f.additionalistotal === "1") continue;
@@ -118,6 +135,9 @@ export function compactPromosXml(xml: string, prices: Map<string, number>, today
     for (const [k, v] of Object.entries(items[0])) if (v !== "") lead[k] = v;
     const reward = (lead.rewardtype ?? "").trim();
     const q = Number(lead.minqty || 1) || 1;
+    // Victory writes weight deals with a fractional MinQty (0.25 kg…); their meaning is unclear,
+    // so they are skipped (pessimistic: never promise a saving we cannot read for sure).
+    if (q < 1) continue;
     const mx = Number(lead.maxqty || 0) || 0;
     const basket = Math.max(Number(f.additionalminbasketamount || 0) || 0, Number(f.minpurchaseamount || 0) || 0);
     const clubs = [...b.matchAll(/<ClubId>([^<]*)<\/ClubId>/gi)].map((m) => m[1].trim());
@@ -126,7 +146,9 @@ export function compactPromosXml(xml: string, prices: Map<string, number>, today
     const ref = Math.min(...codes.map((c) => prices.get(c)!));
     let kind: "p" | "%";
     let value: number | null;
-    if (reward === "1") {
+    // "1" = price for MinQty. Hazi Hinam (live, Dec 2026) writes "N for X" deals as 10 and 11
+    // ("2 ב-32", "מארז 24 ב-60.50"); setPrice() still checks the discount is plausible.
+    if (reward === "1" || reward === "10" || reward === "11") {
       const dp = Number(lead.discountedprice || 0);
       if (!(dp > 0)) continue;
       value = setPrice(dp, q, lead, ref * q);
@@ -181,10 +203,25 @@ export function bytesToText(u8: Uint8Array): string {
   return s;
 }
 
-/** Store id and timestamp from a standard file name, e.g. PriceFull7290055700007-0123-202612130300.gz */
+/**
+ * Kind, store id and a 12-digit timestamp (YYYYMMDDHHMM) from a transparency file name.
+ * Formats seen live (Dec 2026):
+ *   PriceFull7290055700007-0123-202612130300.gz          (store, stamp)
+ *   PriceFull7290696200003-001-097-20261213-052024.gz    (sub-chain, store, date-time) Victory, Carrefour, Hazi Hinam
+ *   Stores7290696200003-000-20261213060100-060100.gz     (14-digit stamp, then time again) Victory
+ *   StoresFull7290700100008-000-20261213-001616.gz       Hazi Hinam
+ */
 export function parseFileName(name: string): { kind: string; storeId: string | null; stamp: string } | null {
-  const m = name.match(/^(PriceFull|PromoFull|StoresFull|Stores|Price|Promo)(\d{13})[-_](.*?)(\d{12})(?:\.\w+)*$/i);
+  const m = name.trim().match(/^(PriceFull|PromoFull|StoresFull|Stores|Price|Promo)(\d{13})[-_]?(.*)$/i);
   if (!m) return null;
-  const middle = m[3].split(/[-_]/).filter(Boolean);
-  return { kind: m[1].toLowerCase(), storeId: middle.length ? middle[middle.length - 1] : null, stamp: m[4] };
+  const rest = m[3].replace(/(\.(gz|xml|zip|json))+$/i, "");
+  const parts = rest.split(/[-_]/).filter(Boolean);
+  const at = parts.findIndex((p) => /^20\d{6}(\d{4,6})?$/.test(p));
+  if (at < 0) return null;
+  const date = parts[at];
+  const next = parts[at + 1];
+  const time = date.length === 8 && next && /^\d{4,6}$/.test(next) ? next : date.slice(8);
+  const stamp = (date.slice(0, 8) + time).padEnd(12, "0").slice(0, 12);
+  const storeId = at > 0 ? parts[at - 1] : null;
+  return { kind: m[1].toLowerCase(), storeId, stamp };
 }

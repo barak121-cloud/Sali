@@ -72,8 +72,8 @@ export const RAMI_LEVY = String.raw`
   }
   function ready() { scanStorage(); return !!(mem.auth && mem.ecom && mem.store); }
 
-  function search(q) {
-    return rt.call('/api/catalog', { method: 'POST', headers: headers(), body: JSON.stringify({ q: String(q), aggs: 1, store: mem.store }) })
+  function search(q, size) {
+    return rt.call('/api/catalog', { method: 'POST', headers: headers(), body: JSON.stringify({ q: String(q), aggs: 1, store: mem.store, size: size || 30 }) })
       .then(function (r) {
         if (r.status === 401 || r.status === 403 || r.status === 429) throw new Error('refused ' + r.status);
         if (!/json/.test(r.headers.get('content-type') || '')) throw new Error('refused non-json');
@@ -106,8 +106,29 @@ export const RAMI_LEVY = String.raw`
       });
   }
 
+  // The catalog does not search by barcode (checked live, Dec 2026: a barcode query returns 0).
+  // Search by the product's name words, then pick the result whose barcode matches;
+  // a shorter query next; a name match only as the last resort.
+  function findProduct(it) {
+    var words = rt.words(it.name, 4);
+    if (!words.length) return Promise.resolve({ c: null, seen: 0 });
+    var seen = 0;
+    function byCode(list) { seen += list.length; return list.find(function (p) { return p.barcode === String(it.code); }); }
+    return search(words.join(' '), 100).then(function (list) {
+      var hit = byCode(list);
+      if (hit || words.length < 3) return { c: hit || null, list: list };
+      return rt.pause().then(function () { return search(words.slice(0, 2).join(' '), 100); }).then(function (list2) {
+        return { c: byCode(list2) || null, list: list.concat(list2) };
+      });
+    }).then(function (r) {
+      if (r.c) return { c: r.c, seen: seen, how: 'code' };
+      var byName = r.list.find(function (p) { return p.inStock && rt.similar(it.name, p.name); });
+      return { c: byName || null, seen: seen, how: byName ? 'name' : 'none' };
+    });
+  }
+
   window.__saliAdapter = {
-    version: 'rami-levy-1',
+    version: 'rami-levy-2',
     loginState: function () {
       var ok = ready();
       return { loggedIn: ok ? true : null, sawSiteRequests: mem.seen || 0, hasStore: !!mem.store };
@@ -125,10 +146,9 @@ export const RAMI_LEVY = String.raw`
       function next() {
         if (i >= items.length) return finish();
         var it = items[i++];
-        return rt.pause().then(function () { return search(it.code); }).then(function (list) {
-          var c = list.find(function (p) { return p.barcode === it.code; })
-            || (it.name ? list.find(function (p) { return rt.similar(it.name, p.name); }) : null) || null;
-          if (!c) { summary.missing.push(it.id); emit({ type: 'item', itemId: it.id, status: 'missing', detail: 'תוצאות חיפוש: ' + list.length }); return; }
+        return rt.pause().then(function () { return findProduct(it); }).then(function (f) {
+          var c = f.c;
+          if (!c) { summary.missing.push(it.id); emit({ type: 'item', itemId: it.id, status: 'missing', detail: 'נבדקו ' + f.seen + ' תוצאות' }); return; }
           if (!c.inStock) { summary.missing.push(it.id); emit({ type: 'item', itemId: it.id, status: 'out', productCode: c.productId }); return; }
           var have = map[c.productId] || 0;
           if (have >= it.qty) { summary.already++; emit({ type: 'item', itemId: it.id, status: 'already', productCode: c.productId, price: c.price }); return; }

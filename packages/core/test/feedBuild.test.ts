@@ -52,3 +52,74 @@ test("UTF-16 and UTF-8 bytes to text", () => {
   assert.equal(bytesToText(u16), s);
   assert.equal(bytesToText(new TextEncoder().encode(s)), s);
 });
+
+// Formats captured live from the three portals on 2026-12-13 (from Israel).
+test("parseFileName reads the date-time names used by Victory, Carrefour and Hazi Hinam", () => {
+  assert.deepEqual(parseFileName("PriceFull7290696200003-001-097-20261213-052024.gz"), { kind: "pricefull", storeId: "097", stamp: "202612130520" });
+  assert.deepEqual(parseFileName("Stores7290696200003-000-20261213060100-060100.gz"), { kind: "stores", storeId: "000", stamp: "202612130601" });
+  assert.deepEqual(parseFileName("PriceFull7290055700007-001-471-20261213-121016.gz"), { kind: "pricefull", storeId: "471", stamp: "202612131210" });
+  assert.deepEqual(parseFileName("Stores7290055700007-000-20261213-000100.xml"), { kind: "stores", storeId: "000", stamp: "202612130001" });
+  assert.deepEqual(parseFileName("  StoresFull7290700100008-000-20261213-001616.gz "), { kind: "storesfull", storeId: "000", stamp: "202612130016" });
+  assert.deepEqual(parseFileName("PromoFull7290700100008-000-103-20261213-221426.gz"), { kind: "promofull", storeId: "103", stamp: "202612132214" });
+  assert.equal(parseFileName("readme.txt"), null);
+});
+
+test("onlineStores puts the real online store first (Victory, Carrefour)", () => {
+  const victory = parseStoresXml(`<Root><Stores>
+    <Store><StoreID>010</StoreID><StoreType>1</StoreType><StoreName>לוד</StoreName></Store>
+    <Store><StoreID>077</StoreID><StoreType>3</StoreType><StoreName>לוד נתב"ג</StoreName></Store>
+    <Store><StoreID>097</StoreID><StoreType>2</StoreType><StoreName>אינטרנט</StoreName></Store>
+  </Stores></Root>`);
+  assert.deepEqual(onlineStores(victory).map((s) => s.storeid), ["097", "077"]);
+  const carrefour = parseStoresXml(`<Root><Stores>
+    <Store><StoreID>473</StoreID><StoreType>2</StoreType><StoreName>כפר סבא @ קוויק</StoreName></Store>
+    <Store><StoreID>471</StoreID><StoreType>2</StoreType><StoreName>קרפור אונליין   כפר סבא @ קרפור (5304)</StoreName></Store>
+    <Store><StoreID>100</StoreID><StoreType>1</StoreType><StoreName>קרפור מרקט</StoreName></Store>
+  </Stores></Root>`);
+  assert.equal(onlineStores(carrefour)[0].storeid, "471");
+});
+
+test("Hazi Hinam stores file: closing tags with a space and hex entities", () => {
+  const s = parseStoresXml(`<Root><SubChains><SubChain><Stores>
+    <Store><StoreID>205</StoreID><StoreType>1</StoreType><StoreName >חצי חינם &#x5D7;&#x5D5;&#x5DC;&#x5D5;&#x5DF;</StoreName ></Store>
+    <Store><StoreID>103</StoreID><BikoretNo>4</BikoretNo><StoreType>2</StoreType><StoreName >חצי חינם משלוחים</StoreName ><Address>https://shop.hazi-hinam.co.il/</Address><City></City></Store >
+  </Stores></SubChain></SubChains></Root>`);
+  assert.equal(s.length, 2);
+  assert.equal(s[0].storename, "חצי חינם חולון");
+  assert.equal(s[1].storename, "חצי חינם משלוחים");
+  assert.equal(onlineStores(s)[0].storeid, "103");
+});
+
+test("Carrefour/Hazi Hinam items: ManufactureName and PriceUpdateTime are read", () => {
+  const xml = `<Root><Items>
+    <Item><PriceUpdateTime>2026-12-13 09:00</PriceUpdateTime><ItemCode>7290000066141</ItemCode><ItemType>1</ItemType><ItemName>ביסלי גריל 70 גרם</ItemName><ManufactureName>אסם</ManufactureName><UnitQty>גרם</UnitQty><Quantity>70.00</Quantity><bIsWeighted>0</bIsWeighted><ItemPrice>4.60</ItemPrice></Item>
+    <Item><PriceUpdateTime>2026-12-13 11:00</PriceUpdateTime><ItemCode>7290000066141</ItemCode><ItemName>ביסלי גריל 70 גרם</ItemName><ManufactureName>אסם</ManufactureName><ItemPrice>4.50</ItemPrice></Item>
+    <Item><PriceUpdateTime>2026-12-13 09:00</PriceUpdateTime><ItemCode>7290000056845</ItemCode><ItemName>חלב 3% 1.5 ל</ItemName><QtyInPackage>1</QtyInPackage><bIsWeighted>0</bIsWeighted><ItemPrice>11.03</ItemPrice></Item>
+  </Items></Root>`;
+  const items = compactItemsXml(xml);
+  assert.equal(items.length, 2);
+  const bisli = items.find((i) => i[0] === "7290000066141")!;
+  assert.equal(bisli[2], 4.5); // newest update wins
+  assert.equal(bisli[5], "אסם");
+  assert.equal(items.find((i) => i[0] === "7290000056845")![2], 11.03); // Victory: no Quantity/maker fields
+});
+
+test("Hazi Hinam promotions: <PromotionItem> blocks and reward types 10/11 as N-for-X", () => {
+  const xml = `<Root><Promotions>
+    <Promotion><PromotionID>1</PromotionID><PromotionDescription>לחמי מחמצת 2 ב 32 ש"ח</PromotionDescription>
+      <PromotionStartDateTime>2026-12-01T00:00:00.000</PromotionStartDateTime><PromotionEndDateTime>2026-12-31T23:59:59.000</PromotionEndDateTime>
+      <ClubID>0</ClubID><AdditionalIsCoupon>0</AdditionalIsCoupon>
+      <PromotionItems><PromotionItem><ItemCode>111</ItemCode><ItemType>1</ItemType><RewardType>10</RewardType><MinQty>2</MinQty><DiscountedPrice>32.00</DiscountedPrice></PromotionItem></PromotionItems></Promotion>
+    <Promotion><PromotionID>2</PromotionID><PromotionDescription>תגמול לאתר - מארז 24 סודה</PromotionDescription>
+      <PromotionStartDateTime>2026-12-01T00:00:00.000</PromotionStartDateTime><PromotionEndDateTime>2026-12-31T23:59:59.000</PromotionEndDateTime>
+      <ClubID>0</ClubID><AdditionalIsCoupon>0</AdditionalIsCoupon>
+      <PromotionItems><PromotionItem><ItemCode>222</ItemCode><RewardType>11</RewardType><MinQty>24</MinQty><DiscountedPrice>60.50</DiscountedPrice><DiscountRate>36.98</DiscountRate></PromotionItem></PromotionItems></Promotion>
+    <Promotion><PromotionID>3</PromotionID><PromotionDescription>מטליות 1+1</PromotionDescription>
+      <PromotionStartDateTime>2026-12-01T00:00:00.000</PromotionStartDateTime><PromotionEndDateTime>2026-12-31T23:59:59.000</PromotionEndDateTime>
+      <PromotionItems><PromotionItem><ItemCode>333</ItemCode><RewardType>1</RewardType><MinQty>1</MinQty><DiscountedPrice>0.00</DiscountedPrice><DiscountRate>100</DiscountRate></PromotionItem></PromotionItems></Promotion>
+  </Promotions></Root>`;
+  const prices = new Map([["111", 20.1], ["222", 4.3], ["333", 9.9]]);
+  const promos = compactPromosXml(xml, prices, "2026-12-13");
+  assert.equal(promos.length, 2);
+  assert.deepEqual(promos.map((p) => [p[0], p[4], p[5], p[7]]), [["1", "p", 2, 32], ["2", "p", 24, 60.5]]);
+});
