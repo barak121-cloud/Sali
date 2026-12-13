@@ -225,3 +225,18 @@ export function parseFileName(name: string): { kind: string; storeId: string | n
   const storeId = at > 0 ? parts[at - 1] : null;
   return { kind: m[1].toLowerCase(), storeId, stamp };
 }
+
+/** A file-name stamp (YYYYMMDDHHMM, Israel local time) as an ISO time. */
+export function stampToIso(stamp: string): string | null {
+  const m = stamp.match(/^(\d{4})(\d{2})(\d{2})(\d{2})(\d{2})$/);
+  if (!m) return null;
+  const [y, mo, d, h, mi] = m.slice(1).map(Number);
+  const asUtc = Date.UTC(y, mo - 1, d, h, mi);
+  // Israel's offset at that moment (+2 in winter, +3 in summer), read from Intl.
+  const parts = new Intl.DateTimeFormat("en-GB", { timeZone: "Asia/Jerusalem", hour: "2-digit", hourCycle: "h23", day: "2-digit" }).formatToParts(new Date(asUtc));
+  const lh = Number(parts.find((p) => p.type === "hour")?.value ?? h);
+  const ld = Number(parts.find((p) => p.type === "day")?.value ?? d);
+  let offset = lh - new Date(asUtc).getUTCHours() + (ld !== new Date(asUtc).getUTCDate() ? (ld > new Date(asUtc).getUTCDate() || ld === 1 ? 24 : -24) : 0);
+  if (offset < 0 || offset > 4) offset = 2;
+  return new Date(asUtc - offset * 3600_000).toISOString();
+}

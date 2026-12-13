@@ -32,6 +32,7 @@ interface StorageLike {
 /** Chains whose price files block downloads from outside Israel; the Android phone uploads them. */
 export const UPLOAD_CHAINS = ["victory", "carrefour", "hazi-hinam"];
 const MAX_FEED_BYTES = 1_900_000;
+const MIN_FEED_ITEMS = 1000;
 
 const VERSION = "0.2.0";
 const ANTHROPIC_URL = "https://api.anthropic.com/v1/messages";
@@ -166,15 +167,22 @@ export class FeedStore {
     } catch {
       /* metadata is optional */
     }
+    // A tiny file is a broken download or the wrong store: never let it replace the shared feed.
+    const items = Number(meta.items) || 0;
+    if (items < MIN_FEED_ITEMS) return new Response(JSON.stringify({ error: "too_few_items", items }), { status: 422 });
+    // Freshness is the price file's own time when the phone sends it (not later than now).
+    const src = typeof meta.sourceAt === "string" ? Date.parse(meta.sourceAt) : NaN;
+    const updatedAt = Number.isFinite(src) && src <= Date.now() + 5 * 60_000 ? new Date(src).toISOString() : new Date().toISOString();
     const entry = {
       chainId: chain,
       chain: String(meta.chain ?? chain).slice(0, 30),
       storeId: String(meta.storeId ?? "").slice(0, 10),
       storeName: String(meta.storeName ?? "").slice(0, 60),
-      items: Number(meta.items) || 0,
+      items,
       promos: Number(meta.promos) || 0,
       ok: true,
-      updatedAt: new Date().toISOString(),
+      updatedAt,
+      uploadedAt: new Date().toISOString(),
       source: "android",
     };
     await st.put(`feed:${chain}`, buf);

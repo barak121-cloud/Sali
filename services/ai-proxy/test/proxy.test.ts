@@ -78,13 +78,15 @@ const gz = new Uint8Array([0x1f, 0x8b, 8, 0, 1, 2, 3]);
 
 test("feed upload needs the connection code; reads are public", async () => {
   const env = feedEnv("s3cret-code");
-  const put = (code: string) =>
-    handle(new Request("https://x/v1/feed/victory.json", { method: "PUT", body: gz, headers: { "x-sali-upload": code, "x-sali-meta": encodeURIComponent(JSON.stringify({ items: 12, storeName: "אונליין" })) } }), env);
+  const put = (code: string, items = 8804, sourceAt?: string) =>
+    handle(new Request("https://x/v1/feed/victory.json", { method: "PUT", body: gz, headers: { "x-sali-upload": code, "x-sali-meta": encodeURIComponent(JSON.stringify({ items, storeName: "אינטרנט", sourceAt })) } }), env);
   assert.equal((await put("wrong")).status, 401);
-  assert.equal((await put("s3cret-code")).status, 200);
+  assert.equal((await put("s3cret-code", 12)).status, 422); // a tiny feed never replaces the shared one
+  assert.equal((await put("s3cret-code", 8804, "2026-12-13T03:20:00.000Z")).status, 200);
   const idx = await (await handle(new Request("https://x/v1/feed/index.json"), env)).json();
   assert.equal(idx.stores[0].chainId, "victory");
-  assert.equal(idx.stores[0].items, 12);
+  assert.equal(idx.stores[0].items, 8804);
+  assert.equal(idx.stores[0].updatedAt, "2026-12-13T03:20:00.000Z"); // the price file's own time
   const got = await handle(new Request("https://x/v1/feed/victory.json"), env);
   assert.equal(got.status, 200);
   assert.equal(got.headers.get("content-encoding"), "gzip");

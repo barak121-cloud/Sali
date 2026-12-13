@@ -10,6 +10,7 @@ import {
   onlineStores,
   parseFileName,
   parseStoresXml,
+  stampToIso,
   type FeedIndexStore,
 } from "@sali/core";
 
@@ -22,6 +23,7 @@ interface Listed {
 
 export interface CollectResult extends FeedIndexStore {
   promos?: number;
+  sourceAt?: string;
   uploaded?: boolean | string;
   candidates?: string[];
 }
@@ -146,13 +148,14 @@ export async function collectChain(chainId: string, log: (s: string) => void): P
         log(`${def.name}: מבצעים לא נקראו (${e instanceof Error ? e.message : e})`);
       }
     }
-    const updatedAt = new Date().toISOString();
+    // Freshness = the price file's own time, so an old file never looks new.
+    const updatedAt = stampToIso(parseFileName(priceFile.name)?.stamp ?? "") ?? new Date().toISOString();
     const feed = {
       v: 1, chainId, storeId: pick.storeid, updatedAt,
       fields: ["code", "name", "price", "qty", "unit", "maker", "weighted"], items,
       promoFields: ["id", "desc", "start", "end", "type", "minQty", "maxQty", "value", "minBasket", "club", "codes"], promos,
     };
-    Object.assign(result, { ok: true, items: items.length, promos: promos.length, updatedAt });
+    Object.assign(result, { ok: true, items: items.length, promos: promos.length, updatedAt, sourceAt: updatedAt });
     log(`${def.name}: ${items.length} מוצרים, ${promos.length} מבצעים (סניף ${pick.storeid})`);
     return { result, feedJson: JSON.stringify(feed) };
   } catch (e) {
@@ -164,14 +167,14 @@ export async function collectChain(chainId: string, log: (s: string) => void): P
 
 export async function uploadFeed(chainId: string, feedJson: string, result: CollectResult, code: string): Promise<string | true> {
   const body = gzipSync(strToU8(feedJson), { level: 6 });
-  const meta = encodeURIComponent(JSON.stringify({ chain: result.chain, storeId: result.storeId, storeName: result.storeName, items: result.items, promos: result.promos }));
+  const meta = encodeURIComponent(JSON.stringify({ chain: result.chain, storeId: result.storeId, storeName: result.storeName, items: result.items, promos: result.promos, sourceAt: result.sourceAt }));
   const r = await fetch(`${PROXY_BASE}/v1/feed/${chainId}.json`, {
     method: "PUT",
     headers: { "content-type": "application/octet-stream", "x-sali-upload": code, "x-sali-meta": meta },
     body: body as unknown as BodyInit,
   });
   if (r.ok) return true;
-  return r.status === 401 ? "קוד החיבור שגוי" : r.status === 503 ? "קוד החיבור עוד לא הוגדר בשרת" : `שגיאה ${r.status}`;
+  return r.status === 401 ? "קוד החיבור שגוי" : r.status === 503 ? "קוד החיבור עוד לא הוגדר בשרת" : r.status === 422 ? "הקובץ קטן מדי – לא הועלה" : `שגיאה ${r.status}`;
 }
 
 export const collectorAvailable = true;

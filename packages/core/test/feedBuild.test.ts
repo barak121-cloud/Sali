@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { bytesToText, compactItemsXml, compactPromosXml, onlineStores, parseFileName, parseStoresXml } from "../src/feedBuild.ts";
+import { bytesToText, compactItemsXml, compactPromosXml, onlineStores, parseFileName, parseStoresXml, stampToIso } from "../src/feedBuild.ts";
 
 const prices = `<?xml version="1.0" encoding="utf-8"?><Root><Items>
 <Item><ItemCode>7290000000001</ItemCode><ItemName>חלב  3%</ItemName><ManufacturerName>תנובה</ManufacturerName><Quantity>1</Quantity><UnitQty>ליטר</UnitQty><bIsWeighted>0</bIsWeighted><ItemPrice>7.10</ItemPrice><PriceUpdateDate>2026-12-09</PriceUpdateDate></Item>
@@ -130,4 +130,10 @@ test("a promotion with a fractional MinQty (Victory weight deals) is skipped", (
     <RewardType>1</RewardType><MinQty>0.25</MinQty><DiscountedPrice>2.00</DiscountedPrice>
     <PromotionItems><Item><ItemCode>100</ItemCode></Item></PromotionItems></Promotion></Promotions></Root>`;
   assert.equal(compactPromosXml(xml, new Map([["100", 9.9]]), "2026-12-13").length, 0);
+});
+
+test("stampToIso reads file stamps as Israel time, winter and summer", () => {
+  assert.equal(stampToIso("202612130520"), "2026-12-13T03:20:00.000Z");
+  assert.equal(stampToIso("202607011200"), "2026-07-01T09:00:00.000Z");
+  assert.equal(stampToIso("nope"), null);
 });

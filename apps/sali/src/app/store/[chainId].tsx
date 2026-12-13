@@ -1,10 +1,11 @@
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import React from "react";
-import { FlatList, View } from "react-native";
-import { Stack, useLocalSearchParams } from "expo-router";
+import { FlatList, Platform, View } from "react-native";
+import { Stack, router, useLocalSearchParams } from "expo-router";
+import { SUPPORTED_FILL_CHAINS } from "@sali/site-scripts";
 import { formatILS } from "@sali/core";
 import { useApp } from "@/state/AppState";
-import { Separator, T } from "@/components/ui";
+import { Separator, T, TextButton } from "@/components/ui";
 import { space, useColors } from "@/theme";
 
 export default function StoreBreakdown() {
@@ -31,6 +32,10 @@ export default function StoreBreakdown() {
               {s.missingCost ? ` · חסרים ${formatILS(s.missingCost)}` : ""}
               {s.promoSaving ? ` · מבצעים −${formatILS(s.promoSaving)}` : ""}
             </T>
+            {Platform.OS === "android" && SUPPORTED_FILL_CHAINS.includes(s.chainId) && (
+              // Fill this store even when it is not the winner (the user's choice, and for testing).
+              <TextButton title={`מילוי עגלה ב${s.name}`} onPress={() => router.push(`/fill?chain=${s.chainId}`)} />
+            )}
           </View>
         }
         ItemSeparatorComponent={() => <Separator />}

@@ -32,6 +32,11 @@ STORES = {
     "rami-levy": ("RAMI_LEVY", "רמי לוי", "039"),
     "shufersal": ("SHUFERSAL", "שופרסל", "413"),
 }
+# Other store ids to try, in order, when a store's newest PriceFull is older than MAX_SOURCE_DAYS.
+# Rami Levy 039 ("מרלוג אינטרנט") stopped publishing after 2026-10-12; the site's own catalog
+# answers guests with store 331.
+FALLBACK_STORES = {"rami-levy": ["331"]}
+MAX_SOURCE_DAYS = 3
 STEP_TIMEOUT = 600
 FEED_VERSION = 1
 STAMP = re.compile(r"(20\d{6})[-_]?(\d{4})")
@@ -236,8 +241,41 @@ def compact_items(rows: list[dict[str, str]]) -> list[list]:
     return [v[1] for v in sorted(best.values(), key=lambda t: t[1][0])]
 
 
+def _too_old(iso: str | None) -> bool:
+    if not iso:
+        return False
+    return datetime.now(timezone.utc) - datetime.fromisoformat(iso) > timedelta(days=MAX_SOURCE_DAYS)
+
+
 async def build_store(chain_id: str, work: Path) -> tuple[dict, list[list] | None]:
-    enum, name, store_id = STORES[chain_id]
+    """The configured store first; a fallback store when its files are stale; the freshest wins."""
+    enum, name, first = STORES[chain_id]
+    tried: list[dict] = []
+    best: tuple[dict, list[list] | None] | None = None
+    for sid in [first, *FALLBACK_STORES.get(chain_id, [])]:
+        meta, items = await build_one(chain_id, work / sid, enum, name, sid)
+        tried.append({"storeId": sid, "ok": meta["ok"], "sourceAt": meta.get("sourceAt"), "items": meta.get("items"),
+                      "error": meta.get("error")})
+        if meta["ok"] and (best is None or (meta.get("sourceAt") or "") > (best[0].get("sourceAt") or "")):
+            best = (meta, items)
+        if meta["ok"] and not _too_old(meta.get("sourceAt")):
+            break
+    meta, items = best if best else (meta, items)
+    meta["tried"] = tried
+    meta["stale"] = _too_old(meta.get("sourceAt"))
+    try:
+        # Diagnostics: every store of the chain with its name and type, to pick the online store.
+        sfiles = await asyncio.wait_for(download(enum, work / f"{chain_id}-allstores", "STORE_FILE"), 120)
+        (work / f"stores-{chain_id}.json").write_text(json.dumps(
+            [{k: s.get(k, "") for k in ("storeid", "storename", "storetype", "city")} for s in parse_stores(sfiles[0])],
+            ensure_ascii=False), encoding="utf-8")
+        meta["_storesFile"] = str(work / f"stores-{chain_id}.json")
+    except Exception:  # noqa: BLE001 - diagnostics only
+        pass
+    return meta, items
+
+
+async def build_one(chain_id: str, work: Path, enum: str, name: str, store_id: str) -> tuple[dict, list[list] | None]:
     meta: dict = {"chainId": chain_id, "chain": name, "storeId": store_id, "ok": False}
     started = time.monotonic()
     try:
@@ -297,6 +335,9 @@ def write_feed(out: Path, results: list[tuple[dict, list[list] | None]], previou
     prev_by_chain = {s["chainId"]: s for s in (previous or {}).get("stores", [])}
     stores = []
     for meta, items in results:
+        stores_file = meta.pop("_storesFile", None)
+        if stores_file and Path(stores_file).exists():
+            (out / f'stores-{meta["chainId"]}.json').write_text(Path(stores_file).read_text(encoding="utf-8"), encoding="utf-8")
         promos = meta.pop("_promos", None)
         raw = meta.pop("_promos_raw", None)
         if raw:
@@ -347,7 +388,7 @@ async def main() -> int:
         previous = json.loads(idx.read_text(encoding="utf-8"))
     with tempfile.TemporaryDirectory() as tmp:
         results = [await build_store(c, Path(tmp)) for c in STORES]
-    index = write_feed(args.out, results, previous)
+        index = write_feed(args.out, results, previous)
     for s in index["stores"]:
         print(f'{s["chainId"]}: ok={s["ok"]} items={s.get("items")} {s.get("error", "")}')
     return 0 if any(s["ok"] for s in index["stores"]) else 1

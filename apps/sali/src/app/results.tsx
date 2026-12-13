@@ -122,6 +122,7 @@ export default function ResultsScreen() {
                     {[
                       s.missingCount ? `חסרים ${s.missingCount}` : "כל הפריטים",
                       s.belowMinBy ? `חסרים ${formatILS(s.belowMinBy)} למינימום` : "",
+                      (hoursOld(s.updatedAt) ?? 0) > config.staleHours ? `מחירים ישנים (${formatAge(s.updatedAt)})` : "",
                     ]
                       .filter(Boolean)
                       .join(" · ")}
