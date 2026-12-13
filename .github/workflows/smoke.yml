@@ -1,0 +1,74 @@
+name: smoke
+
+# Checks the three live addresses and writes the result to the branch `status`
+# (status.json), so the state is visible from git without opening dashboards.
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+  workflow_run:
+    workflows: [price-feed]
+    types: [completed]
+  schedule:
+    - cron: "41 */6 * * *"
+
+permissions:
+  contents: write
+
+concurrency:
+  group: smoke
+  cancel-in-progress: true
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Wait for Cloudflare builds after a push
+        if: github.event_name == 'push' || github.event_name == 'workflow_run'
+        run: sleep 240
+
+      - name: Check
+        run: |
+          python3 - <<'EOF'
+          import json, time, urllib.request
+          def get(url, method="GET", data=None):
+              req = urllib.request.Request(url, method=method, data=data, headers={"User-Agent": "sali-smoke"})
+              try:
+                  with urllib.request.urlopen(req, timeout=30) as r:
+                      return r.status, dict(r.headers), r.read()
+              except urllib.error.HTTPError as e:
+                  return e.code, dict(e.headers), e.read()
+              except Exception as e:
+                  return None, {}, str(e).encode()
+          out = {"checkedAt": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()), "event": "${{ github.event_name }}"}
+          s, h, b = get("https://sali-feed.barak121.workers.dev/index.json")
+          feed = {"status": s, "cors": h.get("Access-Control-Allow-Origin") or h.get("access-control-allow-origin")}
+          try:
+              d = json.loads(b); feed["stores"] = [{k: x.get(k) for k in ("chainId", "ok", "items", "updatedAt", "error")} for x in d["stores"]]
+          except Exception:
+              feed["body"] = b[:200].decode("utf-8", "replace")
+          out["feed"] = feed
+          s, h, b = get("https://sali-app.barak121.workers.dev/")
+          out["app"] = {"status": s, "rtl": b'dir="rtl"' in b, "manifest": b"manifest.webmanifest" in b,
+                        "csp": bool(h.get("Content-Security-Policy") or h.get("content-security-policy"))}
+          s, h, b = get("https://sali-app.barak121.workers.dev/results")
+          out["app"]["spaFallback"] = s == 200 and b'id="root"' in b
+          s, h, b = get("https://sali.barak121.workers.dev/health")
+          try: out["proxy"] = {"status": s, **json.loads(b)}
+          except Exception: out["proxy"] = {"status": s}
+          s, _, _ = get("https://sali.barak121.workers.dev/v1/messages", "POST", b"{}")
+          out["proxy"]["unknownDevice"] = s
+          json.dump(out, open("status.json", "w"), indent=1, ensure_ascii=False)
+          print(json.dumps(out, indent=1, ensure_ascii=False))
+          EOF
+          cat status.json >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Publish to branch status
+        run: |
+          pub=$(mktemp -d)
+          cp status.json "$pub/"
+          cd "$pub"
+          git init -q -b status
+          git add -A
+          git -c user.name="sali-smoke" -c user.email="sali-smoke@users.noreply.github.com" commit -qm "status $(date -u +%FT%RZ)"
+          git push -f "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" status:status

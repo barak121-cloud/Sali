@@ -5,7 +5,7 @@ name: price-feed
 # deploys that branch as the static Worker `sali-feed` (https://sali-feed.barak121.workers.dev).
 on:
   schedule:
-    - cron: "0 4-20/2 * * *"
+    - cron: "17 4-20/2 * * *"
   workflow_dispatch:
   push:
     branches: [main]
@@ -46,6 +46,8 @@ jobs:
         run: python -m pytest -q
 
       - name: Build feed
+        id: build
+        continue-on-error: true
         working-directory: services/price-feed
         run: python build_feed.py --out "$GITHUB_WORKSPACE/out/public"
 
@@ -73,3 +75,8 @@ jobs:
           git -c user.name="sali-feed" -c user.email="sali-feed@users.noreply.github.com" commit -qm "feed $(date -u +%FT%RZ)"
           git push -f "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" feed:feed
           cat public/index.json >> "$GITHUB_STEP_SUMMARY"
+
+      # The last good file of each chain is kept; index.json records each chain's error.
+      - name: Fail if no chain updated
+        if: steps.build.outcome != 'success'
+        run: exit 1
