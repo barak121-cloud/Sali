@@ -41,6 +41,7 @@ export default function RootLayout() {
           <Stack.Screen name="store/[chainId]" options={{ title: "פירוט" }} />
           <Stack.Screen name="settings" options={{ title: "הגדרות" }} />
           <Stack.Screen name="agent" options={{ title: "בדיקת סוכן" }} />
+          <Stack.Screen name="fill" options={{ title: "מילוי עגלה" }} />
         </Stack>
       </AppStateProvider>
     </SafeAreaProvider>

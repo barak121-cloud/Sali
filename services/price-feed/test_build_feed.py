@@ -32,3 +32,52 @@ def test_write_feed_keeps_last_good_file(tmp_path):
     assert s["ok"] is False and s["updatedAt"] == stamp and s["items"] == 1
     data = json.loads((tmp_path / "rami-levy.json").read_text(encoding="utf-8"))
     assert data["items"][0][0] == "1"
+
+
+from build_feed import compact_promos
+
+
+def _rl(pid, desc, minqty, price, codes, end="2026-12-31", start="2026-12-01", **extra):
+    f = {"promotionid": pid, "promotiondescription": desc, "promotionstartdate": start, "promotionstarthour": "00:00:00",
+         "promotionenddate": end, "promotionendhour": "23:59:00", "rewardtype": "1", "minqty": minqty,
+         "discountedprice": price, "additionaliscoupon": "0", "additionalgiftcount": "0", "additionalistotal": "0"}
+    f.update(extra)
+    return {"fields": f, "items": [{"itemcode": c, "isgiftitem": "0"} for c in codes], "clubs": ["0"]}
+
+
+def test_rami_levy_x_for_y_and_filters():
+    prices = {"1": 10.0, "2": 9.0, "3": 5.0}
+    raw = [
+        _rl("a", "2 ב-15", "2", "15", ["1", "2", "9"]),          # group, unknown item dropped
+        _rl("b", "ended", "1", "4", ["3"], end="2026-12-01"),     # ended before today
+        _rl("c", "coupon", "1", "4", ["3"], additionaliscoupon="1"),
+        _rl("d", "not a discount", "1", "6", ["3"]),             # 6 > regular 5: dropped
+        {**_rl("e", "club", "1", "4", ["3"]), "clubs": ["2"]},
+    ]
+    out = compact_promos(raw, prices, "2026-12-13")
+    assert [p[0] for p in out] == ["a", "e"]
+    a = out[0]
+    assert a[4:8] == ["p", 2.0, 0.0, 15.0] and a[10] == ["1", "2"] and a[9] == 0
+    assert out[1][9] == 1
+
+
+def test_shufersal_terms_per_item_and_percent():
+    prices = {"10": 20.0, "11": 8.0}
+    raw = [
+        {"fields": {"promotionid": "s1", "promotiondescription": "3 ב-15", "promotionstartdatetime": "2026-12-01T00:00:00.000",
+                    "promotionenddatetime": "2026-12-20T23:59:00.000", "additionaliscoupon": "0", "minpurchaseamount": "100.00"},
+         "items": [{"itemcode": "11", "rewardtype": "1", "minqty": "3.00", "discountedprice": "5.00"}],  # per unit -> 15 for 3
+         "clubs": ["0 - כלל הלקוחות"]},
+        {"fields": {"promotionid": "s2", "promotiondescription": "25%", "promotionstartdatetime": "2026-12-01T00:00:00.000",
+                    "promotionenddatetime": "2026-12-20T23:59:00.000", "additionaliscoupon": "0"},
+         "items": [{"itemcode": "10", "rewardtype": "2", "minqty": "1", "discountrate": "25"}], "clubs": ["0 - כלל הלקוחות"]},
+        {"fields": {"promotionid": "s3", "promotiondescription": "gift", "promotionenddatetime": "2026-12-20T23:59:00.000",
+                    "additionaliscoupon": "0"},
+         "items": [{"itemcode": "10", "rewardtype": "2", "minqty": "1", "discountrate": "100"}], "clubs": ["0 - כלל הלקוחות"]},
+        {"fields": {"promotionid": "s4", "promotionenddatetime": "2026-12-20T23:59:00.000", "additionaliscoupon": "0"},
+         "items": [{"itemcode": "10", "rewardtype": "7", "minqty": "1"}], "clubs": ["0"]},  # unknown type
+    ]
+    out = compact_promos(raw, prices, "2026-12-13")
+    assert [p[0] for p in out] == ["s1", "s2"]
+    assert out[0][4:9] == ["p", 3.0, 0.0, 15.0, 100.0] and out[0][2] == "2026-12-01T00:00"
+    assert out[1][4] == "%" and out[1][7] == 25.0

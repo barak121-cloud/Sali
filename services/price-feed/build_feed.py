@@ -74,6 +74,86 @@ def parse_promos(path: Path) -> list[dict]:
     return out
 
 
+def _date(f: dict, which: str) -> str | None:
+    """ISO 'YYYY-MM-DDTHH:MM' from either RL style (date + hour) or Shufersal style (datetime)."""
+    dt = f.get(f"promotion{which}datetime")
+    if dt:
+        return dt[:16]
+    d = f.get(f"promotion{which}date")
+    if not d:
+        return None
+    h = (f.get(f"promotion{which}hour") or ("00:00" if which == "start" else "23:59"))[:5]
+    return f"{d[:10]}T{h}"
+
+
+def compact_promos(raw: list[dict], prices: dict[str, float], today: str) -> list[list]:
+    """Promotions the quote engine can evaluate, as
+    [id, description, start, end, type, minQty, maxQty, value, minBasket, club, codes]
+    type "p": `value` is the price of minQty units together; type "%": `value` is percent off.
+    Dropped (rule 9 and QUO-2): coupons, gifts, totals, unknown reward types, promos that ended,
+    and promos whose items this store does not sell."""
+    out = []
+    for p in raw:
+        f = p["fields"]
+        if f.get("additionaliscoupon") == "1" or f.get("additionalistotal") == "1":
+            continue
+        if (f.get("additionalgiftcount") or "0") not in ("0", ""):
+            continue
+        start, end = _date(f, "start"), _date(f, "end")
+        if not end or end[:10] < today:
+            continue
+        items = [it for it in p["items"] if it.get("itemcode") in prices and it.get("isgiftitem", "0") in ("0", "")]
+        if not items:
+            continue
+        lead = {**f, **{k: v for k, v in items[0].items() if v not in ("", None)}}  # Shufersal keeps terms per item
+        reward = (lead.get("rewardtype") or "").strip()
+        try:
+            q = float(lead.get("minqty") or 1) or 1.0
+            mx = float(lead.get("maxqty") or 0)
+        except ValueError:
+            continue
+        basket = 0.0
+        for k in ("additionalminbasketamount", "minpurchaseamount"):
+            try:
+                basket = max(basket, float(f.get(k) or 0))
+            except ValueError:
+                pass
+        clubs = p.get("clubs") or []
+        club = 0 if (not clubs or any(c.strip().startswith("0") for c in clubs)) else 1
+        codes = sorted({it["itemcode"] for it in items})
+        ref = min(prices[c] for c in codes)
+        if reward == "1":
+            try:
+                dp = float(lead.get("discountedprice") or 0)
+            except ValueError:
+                continue
+            if dp <= 0:
+                continue
+            full = ref * q
+            # Chains differ: the price of minQty units together (Rami Levy) or a per-unit price.
+            # Keep the reading that gives a plausible discount (5%-70%); if both fit, the smaller one.
+            options = [v for v in (dp, round(dp * q, 2)) if 0.05 <= 1 - v / full <= 0.70]
+            if not options:
+                continue
+            value = max(options)
+            kind = "p"
+        elif reward == "2":
+            try:
+                r = float(lead.get("discountrate") or 0)
+            except ValueError:
+                continue
+            if r > 100:
+                r = r / 100
+            if not 0 < r < 100:
+                continue  # 100% is a gift, usually tied to another purchase
+            value, kind = round(r, 2), "%"
+        else:
+            continue
+        desc = " ".join((f.get("promotiondescription") or "").split())[:60]
+        out.append([f.get("promotionid", ""), desc, start, end, kind, q, mx, value, basket, club, codes])
+    return out
+
+
 def compact_items(rows: list[dict[str, str]]) -> list[list]:
     """[code, name, price, quantity, unit, manufacturer, weighted] per item.
 
@@ -126,6 +206,10 @@ async def build_store(chain_id: str, work: Path) -> tuple[dict, list[list] | Non
         except Exception as e:  # noqa: BLE001 - prices still publish without promotions
             meta["promoError"] = f"{type(e).__name__}: {e}"[:300]
         meta["_promos_raw"] = promos_raw
+        prices = {row[0]: row[2] for row in items}
+        today = datetime.now(timezone.utc).strftime("%Y-%m-%d")
+        meta["_promos"] = compact_promos(promos_raw, prices, today)
+        meta["promos"] = len(meta["_promos"])
         try:
             stores = await asyncio.wait_for(download(enum, work / f"{chain_id}-stores", "STORE_FILE"), 120)
             for s in parse_stores(stores[0]):
@@ -146,6 +230,7 @@ def write_feed(out: Path, results: list[tuple[dict, list[list] | None]], previou
     prev_by_chain = {s["chainId"]: s for s in (previous or {}).get("stores", [])}
     stores = []
     for meta, items in results:
+        promos = meta.pop("_promos", None)
         raw = meta.pop("_promos_raw", None)
         if raw:
             # Diagnostics while promotions are being built: field stats and a small sample.
@@ -168,7 +253,9 @@ def write_feed(out: Path, results: list[tuple[dict, list[list] | None]], previou
             (out / f'{meta["chainId"]}.json').write_text(
                 json.dumps({"v": FEED_VERSION, "chainId": meta["chainId"], "storeId": meta["storeId"],
                             "updatedAt": now, "fields": ["code", "name", "price", "qty", "unit", "maker", "weighted"],
-                            "items": items}, ensure_ascii=False, separators=(",", ":")),
+                            "items": items,
+                            "promoFields": ["id", "desc", "start", "end", "type", "minQty", "maxQty", "value", "minBasket", "club", "codes"],
+                            "promos": promos or []}, ensure_ascii=False, separators=(",", ":")),
                 encoding="utf-8",
             )
         elif meta["chainId"] in prev_by_chain and (out / f'{meta["chainId"]}.json').exists():

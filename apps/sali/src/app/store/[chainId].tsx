@@ -27,6 +27,7 @@ export default function StoreBreakdown() {
             <T variant="footnote" color={c.textSecondary}>
               מוצרים {formatILS(s.subtotal)} · משלוח {formatILS(s.deliveryFee)}
               {s.missingCost ? ` · חסרים ${formatILS(s.missingCost)}` : ""}
+              {s.promoSaving ? ` · מבצעים −${formatILS(s.promoSaving)}` : ""}
             </T>
           </View>
         }
@@ -53,6 +54,11 @@ export default function StoreBreakdown() {
                   ? "חסר כאן · תומחר לפי החנות הזולה האחרת"
                   : `${item.qty} × ${formatILS(item.match!.price)}${item.estimated ? " · משוער" : ""}`}
               </T>
+              {item.promoDesc && !item.missing && (
+                <T variant="footnote" color={c.savings} numberOfLines={1}>
+                  מבצע: {item.promoDesc} (−{formatILS(item.regularAmount - item.amount)})
+                </T>
+              )}
             </View>
             <T ltr color={item.missing ? c.textSecondary : c.textPrimary}>
               {formatILS(item.amount)}

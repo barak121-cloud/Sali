@@ -4,12 +4,19 @@ import { router } from "expo-router";
 import { ChevronLeft } from "lucide-react-native";
 import { config, formatAge, formatILS, hoursOld } from "@sali/core";
 import { useApp } from "@/state/AppState";
-import { Banner, Card, PrimaryButton, SectionTitle, Separator, T } from "@/components/ui";
+import { Banner, Card, PrimaryButton, SectionTitle, Separator, T, TextButton } from "@/components/ui";
 import { space, useColors } from "@/theme";
+
+const WEEKDAYS = ["ראשון", "שני", "שלישי", "רביעי", "חמישי", "שישי", "שבת"];
+function dayLabel(offset: number): string {
+  if (offset === 1) return "מחר";
+  const d = new Date(Date.now() + offset * 86_400_000);
+  return `יום ${WEEKDAYS[d.getDay()]}`;
+}
 
 export default function ResultsScreen() {
   const c = useColors();
-  const { quote } = useApp();
+  const { quote, settings, setDeliveryOffset, deliveryDay } = useApp();
 
   if (!quote || !quote.winner) {
     return (
@@ -26,8 +33,26 @@ export default function ResultsScreen() {
 
   return (
     <ScrollView contentContainerStyle={{ padding: space.l, paddingBottom: 60, gap: space.m }}>
+      <View style={{ flexDirection: "row", flexWrap: "wrap", gap: space.s }}>
+        {[1, 2, 3, 4, 5, 6].map((d) => {
+          const on = (settings.deliveryOffset ?? 1) === d;
+          return (
+            <Pressable
+              key={d}
+              accessibilityRole="button"
+              accessibilityState={{ selected: on }}
+              onPress={() => setDeliveryOffset(d)}
+              style={{ paddingHorizontal: space.m, height: 32, borderRadius: 16, justifyContent: "center", backgroundColor: on ? c.tint : c.bgSurface }}
+            >
+              <T variant="subheadline" color={on ? "#fff" : c.textPrimary}>
+                {dayLabel(d)}
+              </T>
+            </Pressable>
+          );
+        })}
+      </View>
       <T variant="footnote" color={c.textSecondary}>
-        {quote.itemCount} פריטים · מחירי מדף, בלי מבצעים (המבצעים נכנסים בגרסה הבאה)
+        {quote.itemCount} פריטים · מחירים ומבצעים ליום המשלוח ({deliveryDay.split("-").reverse().slice(0, 2).join(".")})
       </T>
 
       <Pressable onPress={() => router.push(`/store/${w.chainId}`)}>
@@ -50,6 +75,11 @@ export default function ResultsScreen() {
           <T variant="footnote" color={c.textSecondary}>
             מוצרים {formatILS(w.subtotal)} · משלוח {formatILS(w.deliveryFee)}
           </T>
+          {w.promoSaving > 0 && (
+            <T variant="footnote" color={c.savings}>
+              כולל מבצעים: חיסכון של {formatILS(w.promoSaving)}
+            </T>
+          )}
           {w.missingCount > 0 && (
             <T variant="footnote" color={c.warning}>
               חסרים {w.missingCount} פריטים (תומחרו לפי החנות השנייה)
@@ -117,7 +147,13 @@ export default function ResultsScreen() {
 
       <View style={{ marginTop: space.l, gap: space.s }}>
         {Platform.OS === "android" ? (
-          <PrimaryButton title={`בדיקת סוכן ב${w.name}`} onPress={() => router.push(`/agent?chain=${w.chainId}`)} />
+          <>
+            <PrimaryButton title={`מילוי עגלה ב${w.name}`} onPress={() => router.push(`/fill?chain=${w.chainId}`)} />
+            {quote.split &&
+              quote.split.parts.map((p) => (
+                <TextButton key={p.chainId} title={`מילוי החלק של ${p.name} בפיצול`} onPress={() => router.push(`/fill?chain=${p.chainId}`)} />
+              ))}
+          </>
         ) : (
           <T variant="footnote" color={c.textSecondary} style={{ textAlign: "center" }}>
             מילוי העגלה באתר יגיע אחרי שבדיקת הסוכן באנדרואיד תעבור.

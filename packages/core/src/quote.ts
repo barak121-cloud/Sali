@@ -1,14 +1,21 @@
-// Quote engine v0.1: shelf prices, delivery fee, minimum order, coverage, split.
-// Promotions (QUO-2..5) come in M2; until then every result says "without promotions".
+// Quote engine: shelf prices, promotions valid on the delivery day (QUO-1..5), delivery fee,
+// minimum order (QUO-6), equal baskets (QUO-7), tie-break (QUO-8) and split (QUO-9, QUO-11).
 import { config } from "./config.ts";
 import { isSharedBarcode } from "./feed.ts";
 import type { BasketItem, ChainTerms, FeedItem, StoreFeed } from "./models.ts";
+import { applyPromos, type PromoLine } from "./promo.ts";
 
 export interface QuoteStore {
   chainId: string;
   name: string;
   feed: StoreFeed;
   terms: ChainTerms;
+  clubMember?: boolean;
+}
+
+export interface QuoteOptions {
+  /** Delivery day, local "YYYY-MM-DD". Without it promotions are not applied. */
+  day?: string;
 }
 
 export interface QuoteLine {
@@ -17,8 +24,11 @@ export interface QuoteLine {
   qty: number;
   /** Matched product in this store, if any. */
   match?: FeedItem;
-  /** qty × unit price in this store, or the substitute price if missing. */
+  /** qty × unit price in this store after promotions, or the substitute price if missing. */
   amount: number;
+  /** Before promotions. */
+  regularAmount: number;
+  promoDesc?: string;
   missing: boolean;
   /** Weighted items are estimates (docs/02). */
   estimated: boolean;
@@ -32,6 +42,7 @@ export interface StoreQuote {
   subtotal: number;
   /** Missing items priced at the cheapest other store (QUO-7). */
   missingCost: number;
+  promoSaving: number;
   missingCount: number;
   deliveryFee: number;
   /** Equal-basket total used for ranking. */
@@ -75,7 +86,21 @@ function priceIn(store: QuoteStore, item: BasketItem): FeedItem | undefined {
   return store.feed.items.get(item.code);
 }
 
-export function quoteBasket(basket: BasketItem[], stores: QuoteStore[]): QuoteResult {
+function promoLines(store: QuoteStore, items: BasketItem[]): PromoLine[] {
+  const out: PromoLine[] = [];
+  for (const item of items) {
+    const m = priceIn(store, item);
+    if (m) out.push({ itemId: item.id, code: m.code, qty: item.qty, unitPrice: m.price });
+  }
+  return out;
+}
+
+function storePromos(store: QuoteStore, items: BasketItem[], opts: QuoteOptions) {
+  if (!opts.day || !store.feed.promos?.length) return [];
+  return applyPromos(store.feed.promos, promoLines(store, items), { day: opts.day, clubMember: !!store.clubMember });
+}
+
+export function quoteBasket(basket: BasketItem[], stores: QuoteStore[], opts: QuoteOptions = {}): QuoteResult {
   const active = basket.filter((b) => b.qty > 0);
   // Cheapest unit price of each item across stores, for missing-item substitution.
   const cheapest = new Map<string, number>();
@@ -95,19 +120,26 @@ export function quoteBasket(basket: BasketItem[], stores: QuoteStore[]): QuoteRe
     let subtotal = 0;
     let missingCost = 0;
     let have = 0;
+    const applied = storePromos(s, priced, opts);
+    const saveBy = new Map<string, { saving: number; desc: string }>();
+    for (const a of applied)
+      for (const [id, v] of Object.entries(a.perLine)) saveBy.set(id, { saving: (saveBy.get(id)?.saving ?? 0) + v, desc: a.desc });
     const lines: QuoteLine[] = priced.map((item) => {
       const match = priceIn(s, item);
       if (match) {
         have++;
-        const amount = round2(match.price * item.qty);
+        const regularAmount = round2(match.price * item.qty);
+        const promo = saveBy.get(item.id);
+        const amount = round2(regularAmount - (promo?.saving ?? 0));
         subtotal += amount;
-        return { itemId: item.id, name: item.name, qty: item.qty, match, amount, missing: false, estimated: match.weighted };
+        return { itemId: item.id, name: item.name, qty: item.qty, match, amount, regularAmount, promoDesc: promo?.desc, missing: false, estimated: match.weighted };
       }
       const amount = round2((cheapest.get(item.id) ?? 0) * item.qty);
       missingCost += amount;
-      return { itemId: item.id, name: item.name, qty: item.qty, amount, missing: true, estimated: false };
+      return { itemId: item.id, name: item.name, qty: item.qty, amount, regularAmount: amount, missing: true, estimated: false };
     });
     subtotal = round2(subtotal);
+    const promoSaving = round2(applied.reduce((sum, a) => sum + a.saving, 0));
     missingCost = round2(missingCost);
     const coverage = priced.length ? have / priced.length : 0;
     const belowMinBy = round2(Math.max(0, s.terms.minOrder - subtotal));
@@ -118,6 +150,7 @@ export function quoteBasket(basket: BasketItem[], stores: QuoteStore[]): QuoteRe
       lines,
       subtotal,
       missingCost,
+      promoSaving,
       missingCount: priced.length - have,
       deliveryFee: s.terms.deliveryFee,
       total,
@@ -139,7 +172,7 @@ export function quoteBasket(basket: BasketItem[], stores: QuoteStore[]): QuoteRe
     winnerIsFallback = true;
   }
 
-  const split = winner && !winnerIsFallback ? bestSplit(priced, stores, winner.total) : null;
+  const split = winner && !winnerIsFallback ? bestSplit(priced, stores, winner.total, opts) : null;
   return { stores: ranked, winner, winnerIsFallback, split, unpriced, itemCount: priced.length };
 }
 
@@ -152,7 +185,7 @@ export function compareQuotes(a: StoreQuote, b: StoreQuote): number {
 }
 
 /** QUO-9 / QUO-11: best split across two stores. Each part must meet its store's minimum. */
-export function bestSplit(items: BasketItem[], stores: QuoteStore[], bestSingleTotal: number): SplitQuote | null {
+export function bestSplit(items: BasketItem[], stores: QuoteStore[], bestSingleTotal: number, opts: QuoteOptions = {}): SplitQuote | null {
   let best: SplitQuote | null = null;
   for (let i = 0; i < stores.length; i++) {
     for (let j = i + 1; j < stores.length; j++) {
@@ -174,8 +207,12 @@ export function bestSplit(items: BasketItem[], stores: QuoteStore[], bestSingleT
         part.subtotal += (toA ? pa! : pb!).price * item.qty;
       }
       if (!possible || !partA.itemIds.length || !partB.itemIds.length) continue;
-      partA.subtotal = round2(partA.subtotal);
-      partB.subtotal = round2(partB.subtotal);
+      // Each part is priced on its own, with the promotions it qualifies for (QUO-11).
+      const partItems = (ids: string[]) => items.filter((it) => ids.includes(it.id));
+      const savingA = storePromos(a, partItems(partA.itemIds), opts).reduce((s, x) => s + x.saving, 0);
+      const savingB = storePromos(b, partItems(partB.itemIds), opts).reduce((s, x) => s + x.saving, 0);
+      partA.subtotal = round2(partA.subtotal - savingA);
+      partB.subtotal = round2(partB.subtotal - savingB);
       if (partA.subtotal < a.terms.minOrder || partB.subtotal < b.terms.minOrder) continue;
       const total = round2(partA.subtotal + partB.subtotal + partA.deliveryFee + partB.deliveryFee);
       const saving = round2(bestSingleTotal - total);

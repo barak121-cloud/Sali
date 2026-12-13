@@ -5,6 +5,7 @@ import {
   buildSearchIndex,
   chainNames,
   defaultChainTerms,
+  israelDay,
   parseStoreFeed,
   quoteBasket,
   readJson,
@@ -35,6 +36,9 @@ interface AppState {
   setQty: (id: string, qty: number) => void;
   removeItem: (id: string) => void;
   setTerms: (chainId: string, terms: ChainTerms) => void;
+  setClub: (chainId: string, member: boolean) => void;
+  setDeliveryOffset: (days: number) => void;
+  deliveryDay: string;
   refreshFeeds: (force?: boolean) => Promise<void>;
 }
 
@@ -43,6 +47,8 @@ const Ctx = createContext<AppState | null>(null);
 const defaultSettings: Settings = {
   terms: { ...defaultChainTerms },
   enabledChains: Object.keys(defaultChainTerms),
+  clubs: {},
+  deliveryOffset: 1,
 };
 
 const REFRESH_AFTER_MS = 60 * 60 * 1000;
@@ -148,13 +154,23 @@ export function AppStateProvider({ children }: { children: React.ReactNode }) {
   );
   const removeItem = useCallback((id: string) => saveBasket((prev) => prev.filter((p) => p.id !== id)), [saveBasket]);
 
-  const setTerms = useCallback((chainId: string, terms: ChainTerms) => {
+  const saveSettings = useCallback((updater: (prev: Settings) => Settings) => {
     setSettings((prev) => {
-      const next = { ...prev, terms: { ...prev.terms, [chainId]: terms } };
+      const next = updater(prev);
       void writeJson(kv, KEYS.settings, next);
       return next;
     });
   }, []);
+  const setTerms = useCallback(
+    (chainId: string, terms: ChainTerms) => saveSettings((prev) => ({ ...prev, terms: { ...prev.terms, [chainId]: terms } })),
+    [saveSettings],
+  );
+  const setClub = useCallback(
+    (chainId: string, member: boolean) => saveSettings((prev) => ({ ...prev, clubs: { ...prev.clubs, [chainId]: member } })),
+    [saveSettings],
+  );
+  const setDeliveryOffset = useCallback((days: number) => saveSettings((prev) => ({ ...prev, deliveryOffset: days })), [saveSettings]);
+  const deliveryDay = israelDay(settings.deliveryOffset ?? 1);
 
   const searchIndex = useMemo(() => buildSearchIndex(feeds), [feeds]);
 
@@ -167,13 +183,14 @@ export function AppStateProvider({ children }: { children: React.ReactNode }) {
         name: chainNames[f.chainId] ?? f.chainId,
         feed: f,
         terms: settings.terms[f.chainId] ?? defaultChainTerms[f.chainId] ?? { deliveryFee: 0, minOrder: 0 },
+        clubMember: !!settings.clubs?.[f.chainId],
       }));
-    return quoteBasket(basket, stores);
-  }, [basket, feeds, settings]);
+    return quoteBasket(basket, stores, { day: deliveryDay });
+  }, [basket, feeds, settings, deliveryDay]);
 
   const value: AppState = {
     ready, basket, settings, feeds, feedIndex, feedStatus, feedError, searchIndex, quote,
-    addFromHit, setQty, removeItem, setTerms, refreshFeeds,
+    addFromHit, setQty, removeItem, setTerms, setClub, setDeliveryOffset, deliveryDay, refreshFeeds,
   };
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
 }

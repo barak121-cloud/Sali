@@ -1,0 +1,278 @@
+// Android cart fill (CRT): the chain's own site in a WebView with the user's own login.
+// Adds every basket item with its quantity, offers an approved substitute for a missing
+// item, reads the cart total and compares it with the quote, then stops before payment.
+import React, { useMemo, useRef, useState } from "react";
+import { Pressable, ScrollView, View } from "react-native";
+import { WebView as RNWebView, type WebViewMessageEvent } from "react-native-webview";
+import * as Clipboard from "expo-clipboard";
+import { Check, CircleAlert, CircleX, Loader } from "lucide-react-native";
+import { chainNames, config, formatILS, guard, isSharedBarcode } from "@sali/core";
+import { adapterFor, fillStartUrl, preloadFor } from "@sali/site-scripts";
+import { useApp } from "@/state/AppState";
+import { Banner, Card, PrimaryButton, Separator, T, TextButton } from "@/components/ui";
+import { space, useColors } from "@/theme";
+import { pageGuardScript } from "./pageScripts";
+
+const WebView = RNWebView as unknown as React.ComponentType<any>;
+type Handle = { injectJavaScript: (js: string) => void };
+type ItemStatus = "pending" | "added" | "already" | "missing" | "out" | "error" | "substituted";
+interface Candidate { productCode: string; name: string; price: number | null; sellingMethod: string }
+type Phase = "loading" | "login" | "ready" | "filling" | "confirm-replace" | "review" | "checking" | "done" | "stopped";
+
+export default function CartFill({ chainId }: { chainId: string }) {
+  const c = useColors();
+  const { basket, quote } = useApp();
+  const web = useRef<Handle>(null);
+  const seq = useRef(1);
+  const pending = useRef(new Map<number, (m: any) => void>());
+  const started = useRef(0);
+  const [phase, setPhase] = useState<Phase>("loading");
+  const [status, setStatus] = useState<Record<string, ItemStatus>>({});
+  const [log, setLog] = useState<string[]>([]);
+  const [cands, setCands] = useState<Record<string, Candidate[] | "loading" | "none">>({});
+  const [cart, setCart] = useState<{ total: number | null; count: number | null } | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
+
+  const storeQuote = quote?.stores.find((s) => s.chainId === chainId);
+  const items = useMemo(
+    () =>
+      basket
+        .filter((b) => b.qty > 0 && (isSharedBarcode(b.code) || b.codeChain === chainId))
+        .map((b) => ({ id: b.id, code: b.code, qty: b.qty, name: b.name })),
+    [basket, chainId],
+  );
+  const expectedFor = (id: string) => storeQuote?.lines.find((l) => l.itemId === id && !l.missing)?.amount ?? 0;
+
+  const add = (line: string) => {
+    const s = started.current ? ((Date.now() - started.current) / 1000).toFixed(1) : "0.0";
+    setLog((l) => [...l, `${s}s ${line}`]);
+  };
+
+  function send(op: string, args: object = {}): Promise<any> {
+    const id = seq.current++;
+    return new Promise((resolve) => {
+      pending.current.set(id, resolve);
+      web.current?.injectJavaScript(`window.__sali && window.__sali.cmd(${JSON.stringify({ id, op, args })}); true;`);
+    });
+  }
+
+  const onMessage = async (e: WebViewMessageEvent) => {
+    let m: any;
+    try {
+      m = JSON.parse(e.nativeEvent.data);
+    } catch {
+      return;
+    }
+    if (m.type === "blocked") {
+      setNotice("סלי לא לוחץ על תשלום, אישור הזמנה או הגדרות חשבון. את זה עושים באתר או באפליקציה של הרשת.");
+      return;
+    }
+    if (m.type === "adapter") {
+      const r = await send("loginState");
+      const loggedIn = r?.result?.loggedIn === true;
+      if (phase === "loading" || phase === "login") setPhase(loggedIn ? "ready" : "login");
+      return;
+    }
+    if (m.type === "item") {
+      setStatus((s) => ({ ...s, [m.itemId]: m.status }));
+      add(`${m.status}${m.error ? ` (${m.error})` : ""}`);
+      return;
+    }
+    if (m.type === "result" || m.type === "error") {
+      const r = pending.current.get(m.id);
+      if (r) {
+        pending.current.delete(m.id);
+        r(m);
+      }
+    }
+  };
+
+  async function startFill(allowReplace = false) {
+    started.current = started.current || Date.now();
+    setPhase("filling");
+    setStatus(Object.fromEntries(items.map((i) => [i.id, "pending" as ItemStatus])));
+    add(`מילוי ב${chainNames[chainId]}: ${items.length} פריטים`);
+    const r = await send("fill", { items: items.map(({ id, code, qty }) => ({ id, code, qty })), allowReplace });
+    if (r.type === "error") {
+      add(`נעצר: ${r.error}`);
+      setNotice(
+        /refused/.test(r.error)
+          ? "האתר עצר את הבקשות. סלי לא מנסה לעקוף חסימות. אפשר לנסות שוב מאוחר יותר או להמשיך ידנית באתר."
+          : /not-ready/.test(r.error)
+            ? "צריך להתחבר לאתר ולעבור עמוד אחד בתוכו, ואז להתחיל שוב."
+            : `המילוי נעצר: ${r.error}`,
+      );
+      setPhase("stopped");
+      return;
+    }
+    if (r.result?.needsConfirm === "replace-cart") {
+      setPhase("confirm-replace");
+      return;
+    }
+    add(`הסתיים: נוספו ${r.result?.added ?? 0}, כבר היו ${r.result?.already ?? 0}, חסרים ${r.result?.missing?.length ?? 0}`);
+    setPhase("review");
+  }
+
+  async function findCandidates(id: string) {
+    const it = items.find((i) => i.id === id);
+    if (!it) return;
+    setCands((x) => ({ ...x, [id]: "loading" }));
+    const r = await send("candidates", { name: it.name });
+    const list: Candidate[] = r.type === "result" ? r.result ?? [] : [];
+    setCands((x) => ({ ...x, [id]: list.length ? list : "none" }));
+  }
+
+  async function approve(id: string, cand: Candidate) {
+    const it = items.find((i) => i.id === id);
+    if (!it) return;
+    const g = guard({ chainId, kind: "click", url: fillStartUrl[chainId], label: "הוספה לסל" });
+    if (!g.allowed) return;
+    const r = await send("addOne", { productCode: cand.productCode, qty: it.qty, sellingMethod: cand.sellingMethod });
+    if (r.type === "result" && r.result?.ok !== false) {
+      setStatus((s) => ({ ...s, [id]: "substituted" }));
+      add("חלופה נוספה באישור");
+    } else add(`חלופה לא נוספה: ${r.error ?? "לא התקבלה"}`);
+    setCands((x) => ({ ...x, [id]: "none" }));
+  }
+
+  async function checkTotal() {
+    setPhase("checking");
+    const r = await send("readCart");
+    const res = r.type === "result" ? r.result : null;
+    setCart(res);
+    add(`סכום עגלה: ${res?.total ?? "לא נקרא"}`);
+    setPhase("done");
+  }
+
+  const expected = items.reduce((sum, i) => (["added", "already"].includes(status[i.id]) ? sum + expectedFor(i.id) : sum), 0);
+  const gap = cart?.total != null ? cart.total - expected : null;
+  const tolerance = Math.max(config.cartToleranceIls, expected * config.cartTolerancePct);
+  const missingIds = items.filter((i) => ["missing", "out"].includes(status[i.id])).map((i) => i.id);
+  const doneCount = items.filter((i) => status[i.id] && status[i.id] !== "pending").length;
+
+  const icon = (s: ItemStatus | undefined) =>
+    s === "added" || s === "already" || s === "substituted" ? <Check size={18} color={c.savings} />
+    : s === "missing" || s === "out" ? <CircleAlert size={18} color={c.warning} />
+    : s === "error" ? <CircleX size={18} color={c.critical} />
+    : s === "pending" ? <Loader size={18} color={c.textSecondary} /> : null;
+
+  const statusText: Record<ItemStatus, string> = {
+    pending: "ממתין", added: "נוסף", already: "כבר בעגלה", missing: "לא נמצא באתר", out: "אזל במלאי", error: "שגיאה", substituted: "הוחלף באישורך",
+  };
+
+  if (!adapterFor(chainId)) {
+    return (
+      <View style={{ padding: space.l }}>
+        <Banner tone="warning">מילוי אוטומטי ב{chainNames[chainId] ?? chainId} עוד לא נתמך.</Banner>
+      </View>
+    );
+  }
+
+  return (
+    <View style={{ flex: 1 }}>
+      <ScrollView style={{ maxHeight: phase === "loading" || phase === "login" ? 160 : 420 }} contentContainerStyle={{ padding: space.m, gap: space.s }}>
+        {notice && <Banner tone="warning">{notice}</Banner>}
+        {(phase === "loading" || phase === "login") && (
+          <T variant="subheadline" color={c.textSecondary}>
+            {phase === "loading" ? "פותח את האתר…" : "התחברו לאתר בחלון למטה. אחרי ההתחברות, עברו עמוד אחד באתר ולחצו על התחלה."}
+          </T>
+        )}
+        {phase === "confirm-replace" && (
+          <Card style={{ padding: space.l, gap: space.s }}>
+            <T variant="headline">להחליף את העגלה באתר?</T>
+            <T variant="subheadline" color={c.textSecondary}>
+              ב{chainNames[chainId]} העגלה נשמרת כולה בבת אחת, וסלי לא הצליח לקרוא מה יש בה עכשיו. אם תמשיך, העגלה באתר תכיל רק את הסל של סלי.
+            </T>
+            <PrimaryButton title="כן, להחליף" onPress={() => void startFill(true)} />
+            <TextButton title="ביטול" onPress={() => setPhase("ready")} />
+          </Card>
+        )}
+        {(phase === "ready" || phase === "login") && (
+          <PrimaryButton title={`התחלת מילוי (${items.length} פריטים)`} disabled={!items.length} onPress={() => void startFill()} />
+        )}
+        {phase !== "loading" && phase !== "login" && phase !== "ready" && (
+          <>
+            <View style={{ height: 4, borderRadius: 2, backgroundColor: c.separator }}>
+              <View style={{ height: 4, borderRadius: 2, backgroundColor: c.tint, width: `${items.length ? (doneCount / items.length) * 100 : 0}%` }} />
+            </View>
+            <Card>
+              {items.map((it, i) => (
+                <View key={it.id}>
+                  <View style={{ flexDirection: "row", alignItems: "center", gap: space.m, paddingHorizontal: space.l, paddingVertical: space.s }}>
+                    {icon(status[it.id])}
+                    <View style={{ flex: 1 }}>
+                      <T numberOfLines={1}>{it.name}</T>
+                      <T variant="footnote" color={c.textSecondary}>
+                        {statusText[status[it.id] ?? "pending"]} · {it.qty}
+                      </T>
+                    </View>
+                    {phase === "review" && ["missing", "out"].includes(status[it.id]) && cands[it.id] === undefined && (
+                      <TextButton title="חלופה" onPress={() => void findCandidates(it.id)} />
+                    )}
+                  </View>
+                  {Array.isArray(cands[it.id]) &&
+                    (cands[it.id] as Candidate[]).map((cd) => (
+                      <Pressable key={cd.productCode} onPress={() => void approve(it.id, cd)} style={{ paddingHorizontal: space.xxxl, paddingVertical: space.s, flexDirection: "row", gap: space.s }}>
+                        <T variant="subheadline" style={{ flex: 1 }} numberOfLines={2}>{cd.name}</T>
+                        <T variant="subheadline" ltr color={c.tint}>{cd.price != null ? formatILS(cd.price) : ""} הוסף</T>
+                      </Pressable>
+                    ))}
+                  {cands[it.id] === "none" && (
+                    <T variant="footnote" color={c.textSecondary} style={{ paddingHorizontal: space.xxxl, paddingBottom: space.s }}>
+                      אין חלופה מתאימה. אפשר לחפש ידנית באתר.
+                    </T>
+                  )}
+                  {i < items.length - 1 && <Separator />}
+                </View>
+              ))}
+            </Card>
+            {phase === "review" && (
+              <PrimaryButton title={missingIds.length ? "המשך לבדיקת הסכום" : "בדיקת סכום העגלה"} onPress={() => void checkTotal()} />
+            )}
+            {phase === "done" && (
+              <Card style={{ padding: space.l, gap: space.xs }}>
+                <T variant="headline">העגלה מוכנה. סלי עצר לפני התשלום.</T>
+                {cart?.total != null ? (
+                  <T variant="headline" color={gap != null && Math.abs(gap) <= tolerance ? c.savings : c.warning}>
+                    באתר {formatILS(cart.total)} · צפי {formatILS(expected)} ·{" "}
+                    {gap != null && Math.abs(gap) <= tolerance ? "תואם" : `פער ${formatILS(gap ?? 0)}`}
+                  </T>
+                ) : (
+                  <T variant="subheadline" color={c.textSecondary}>לא הצלחנו לקרוא את סכום העגלה. בדקו אותו באתר.</T>
+                )}
+                <T variant="footnote" color={c.textSecondary}>
+                  התשלום ובחירת מועד המשלוח נעשים באתר או באפליקציה של {chainNames[chainId]}.
+                </T>
+              </Card>
+            )}
+            {log.length > 0 && <TextButton title="העתקת יומן (בלי פרטים אישיים)" onPress={() => void Clipboard.setStringAsync(log.join("\n"))} />}
+          </>
+        )}
+      </ScrollView>
+      <View style={{ flex: 1, borderTopWidth: 1, borderColor: c.separator }}>
+        <WebView
+          ref={web}
+          source={{ uri: fillStartUrl[chainId] }}
+          originWhitelist={["https://*"]}
+          javaScriptEnabled
+          domStorageEnabled
+          sharedCookiesEnabled
+          thirdPartyCookiesEnabled={false}
+          setSupportMultipleWindows={false}
+          injectedJavaScriptBeforeContentLoaded={pageGuardScript() + "\n" + preloadFor(chainId)}
+          onMessage={onMessage}
+          onLoadEnd={() => {
+            const js = adapterFor(chainId);
+            if (js) web.current?.injectJavaScript(js);
+          }}
+          onShouldStartLoadWithRequest={(req: { url: string; isTopFrame?: boolean }) => {
+            if (!req.url.startsWith("http")) return false;
+            const g = guard({ chainId, kind: "navigate", url: req.url });
+            if (!g.allowed && req.isTopFrame) add(`ניווט נחסם (${g.reason})`);
+            return g.allowed || !req.isTopFrame;
+          }}
+        />
+      </View>
+    </View>
+  );
+}

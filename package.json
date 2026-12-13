@@ -1,9 +1,12 @@
 {
   "name": "sali-monorepo",
   "private": true,
-  "workspaces": ["apps/*", "packages/*"],
+  "workspaces": [
+    "apps/*",
+    "packages/*"
+  ],
   "scripts": {
-    "test": "npm test -w @sali/core",
+    "test": "npm test -w @sali/core && npm test -w @sali/site-scripts",
     "typecheck": "npm run typecheck -w sali",
     "build:web": "npm run build:web -w sali"
   }

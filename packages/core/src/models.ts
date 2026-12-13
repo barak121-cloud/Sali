@@ -24,6 +24,10 @@ export interface Settings {
   terms: Record<string, ChainTerms>;
   /** Chains the user wants compared. */
   enabledChains: string[];
+  /** QUO-3: club promotions count only where the user is a member. */
+  clubs: Record<string, boolean>;
+  /** Delivery day as days from today (1 = tomorrow). Promotions are checked for that day. */
+  deliveryOffset: number;
 }
 
 /** One product in a store's price feed. */
@@ -42,6 +46,7 @@ export interface StoreFeed {
   storeId: string;
   updatedAt: string;
   items: Map<string, FeedItem>;
+  promos: import("./promo.ts").FeedPromo[];
 }
 
 export interface FeedIndexStore {

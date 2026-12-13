@@ -1,5 +1,5 @@
 import React, { useState } from "react";
-import { Platform, ScrollView, TextInput, View } from "react-native";
+import { Platform, ScrollView, Switch, TextInput, View } from "react-native";
 import { router } from "expo-router";
 import { chainNames, config, formatAge, hoursOld } from "@sali/core";
 import { useApp } from "@/state/AppState";
@@ -35,7 +35,7 @@ function MoneyField({ label, value, onCommit }: { label: string; value: number; 
 
 export default function SettingsScreen() {
   const c = useColors();
-  const { settings, setTerms, feedIndex, feedStatus, feedError, refreshFeeds } = useApp();
+  const { settings, setTerms, setClub, feedIndex, feedStatus, feedError, refreshFeeds } = useApp();
   const [updateMsg, setUpdateMsg] = useState<string>();
 
   return (
@@ -52,6 +52,11 @@ export default function SettingsScreen() {
               <MoneyField label="דמי משלוח" value={t.deliveryFee} onCommit={(n) => setTerms(chainId, { ...t, deliveryFee: n })} />
               <Separator />
               <MoneyField label="מינימום הזמנה" value={t.minOrder} onCommit={(n) => setTerms(chainId, { ...t, minOrder: n })} />
+              <Separator />
+              <View style={{ flexDirection: "row", alignItems: "center", minHeight: 44, paddingHorizontal: space.l, gap: space.m }}>
+                <T style={{ flex: 1 }}>חבר מועדון (מבצעי מועדון נספרים)</T>
+                <Switch value={!!settings.clubs?.[chainId]} onValueChange={(v) => setClub(chainId, v)} />
+              </View>
             </Card>
           </View>
         );
