@@ -23,7 +23,7 @@ import time
 from datetime import datetime, timezone
 from pathlib import Path
 
-from spike_reachability import download, parse_items, parse_stores
+from spike_reachability import _local, _read_xml, download, parse_items, parse_stores
 
 # chainId -> (scraper enum name, Hebrew name, online store id)
 # Store ids come from the M0 (a) spike run of 2026-12-10.
@@ -40,6 +40,38 @@ def _num(text: str | None) -> float | None:
         return round(float((text or "").strip()), 2)
     except ValueError:
         return None
+
+
+def parse_promos(path: Path) -> list[dict]:
+    """Each <Promotion>: its leaf fields (including nested restrictions), item list and clubs."""
+    out = []
+    for el in _read_xml(path).iter():
+        kids = list(el)
+        if not kids or "promotionid" not in {_local(k.tag) for k in kids}:
+            continue
+        fields: dict[str, str] = {}
+        items: list[dict[str, str]] = []
+        clubs: list[str] = []
+
+        def walk(node, in_item: bool):
+            for ch in node:
+                tag = _local(ch.tag)
+                if len(ch):
+                    sub = {_local(g.tag) for g in ch}
+                    if "itemcode" in sub:
+                        items.append({_local(g.tag): (g.text or "").strip() for g in ch if not len(g)})
+                    else:
+                        walk(ch, in_item)
+                elif tag == "clubid":
+                    clubs.append((ch.text or "").strip())
+                elif tag == "itemcode" and not in_item:
+                    items.append({"itemcode": (ch.text or "").strip()})
+                else:
+                    fields.setdefault(tag, (ch.text or "").strip())
+
+        walk(el, False)
+        out.append({"fields": fields, "items": items, "clubs": clubs})
+    return out
 
 
 def compact_items(rows: list[dict[str, str]]) -> list[list]:
@@ -83,6 +115,17 @@ async def build_store(chain_id: str, work: Path) -> tuple[dict, list[list] | Non
         if not items:
             raise RuntimeError("PriceFull had no usable items")
         meta.update(ok=True, items=len(items), seconds=round(time.monotonic() - started, 1))
+        promos_raw: list[dict] = []
+        try:
+            pfiles = await asyncio.wait_for(
+                download(enum, work / f"{chain_id}-promo", "PROMO_FULL_FILE", int(store_id)), STEP_TIMEOUT
+            )
+            for f in pfiles:
+                promos_raw.extend(parse_promos(f))
+            meta["promosRaw"] = len(promos_raw)
+        except Exception as e:  # noqa: BLE001 - prices still publish without promotions
+            meta["promoError"] = f"{type(e).__name__}: {e}"[:300]
+        meta["_promos_raw"] = promos_raw
         try:
             stores = await asyncio.wait_for(download(enum, work / f"{chain_id}-stores", "STORE_FILE"), 120)
             for s in parse_stores(stores[0]):
@@ -103,6 +146,20 @@ def write_feed(out: Path, results: list[tuple[dict, list[list] | None]], previou
     prev_by_chain = {s["chainId"]: s for s in (previous or {}).get("stores", [])}
     stores = []
     for meta, items in results:
+        raw = meta.pop("_promos_raw", None)
+        if raw:
+            # Diagnostics while promotions are being built: field stats and a small sample.
+            from collections import Counter
+            stats = {k: Counter(p["fields"].get(k, "") for p in raw).most_common(12)
+                     for k in ("rewardtype", "discounttype", "minqty", "allowmultiplediscounts", "additionaliscoupon",
+                               "additionalgiftcount", "additionalistotal", "isweightedpromo", "minnoofitemofered")}
+            stats["clubs"] = Counter(",".join(p["clubs"]) for p in raw).most_common(12)
+            stats["itemsPerPromo"] = Counter(min(len(p["items"]), 10) for p in raw).most_common(11)
+            sample = [p for p in raw if 0 < len(p["items"]) <= 3][:25] + [p for p in raw if len(p["items"]) > 3][:5]
+            for p in sample:
+                p["items"] = p["items"][:5]
+            (out / f'promo-sample-{meta["chainId"]}.json').write_text(
+                json.dumps({"stats": stats, "sample": sample}, ensure_ascii=False, indent=1), encoding="utf-8")
         if items is not None:
             meta["updatedAt"] = now
             (out / f'{meta["chainId"]}.json').write_text(
