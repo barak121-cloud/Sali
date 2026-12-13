@@ -32,6 +32,14 @@ export const RUNTIME = String.raw`
     },
     words: function (s, n) {
       return String(s || '').replace(/["'״׳]/g, '').split(/\s+/).filter(function (w) { return w.length > 1 && !/^\d+$/.test(w); }).slice(0, n || 3);
+    },
+    // Same product by name when the site's code differs from the barcode in the price file:
+    // at least two meaningful words in common (or all of them, for one-word names).
+    similar: function (a, b) {
+      var A = rt.words(a, 6).map(function (w) { return w.replace(/[^\u05D0-\u05EAa-zA-Z0-9%]/g, ''); }).filter(function (w) { return w.length > 1; });
+      var B = String(b || '').replace(/["'״׳]/g, '');
+      var hits = A.filter(function (w) { return B.indexOf(w) >= 0; }).length;
+      return A.length > 0 && hits >= Math.min(2, A.length);
     }
   };
   window.__saliRuntime = rt;

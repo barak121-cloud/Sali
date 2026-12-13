@@ -126,8 +126,9 @@ export const RAMI_LEVY = String.raw`
         if (i >= items.length) return finish();
         var it = items[i++];
         return rt.pause().then(function () { return search(it.code); }).then(function (list) {
-          var c = list.find(function (p) { return p.barcode === it.code; }) || null;
-          if (!c) { summary.missing.push(it.id); emit({ type: 'item', itemId: it.id, status: 'missing' }); return; }
+          var c = list.find(function (p) { return p.barcode === it.code; })
+            || (it.name ? list.find(function (p) { return rt.similar(it.name, p.name); }) : null) || null;
+          if (!c) { summary.missing.push(it.id); emit({ type: 'item', itemId: it.id, status: 'missing', detail: 'תוצאות חיפוש: ' + list.length }); return; }
           if (!c.inStock) { summary.missing.push(it.id); emit({ type: 'item', itemId: it.id, status: 'out', productCode: c.productId }); return; }
           var have = map[c.productId] || 0;
           if (have >= it.qty) { summary.already++; emit({ type: 'item', itemId: it.id, status: 'already', productCode: c.productId, price: c.price }); return; }

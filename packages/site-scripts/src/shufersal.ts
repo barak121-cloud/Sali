@@ -36,11 +36,14 @@ export const SHUFERSAL = String.raw`
       .then(function (j) { return (j.results || []).map(toCandidate); });
   }
 
-  function findByCode(code) {
+  // Exact code first; otherwise a result from the barcode search whose name matches ours.
+  function findByCode(code, name) {
     return search(code, 10).then(function (list) {
       var hit = list.find(function (c) { return c.productCode === 'P_' + code; })
         || list.find(function (c) { return c.sku === code || c.ean === code; });
-      return hit || null;
+      if (hit) return { c: hit, how: 'code', results: list.length };
+      var byName = name ? list.find(function (c) { return rt.similar(name, c.name); }) : null;
+      return { c: byName || null, how: byName ? 'name' : 'none', results: list.length };
     });
   }
 
@@ -92,15 +95,16 @@ export const SHUFERSAL = String.raw`
         function next() {
           if (i >= items.length) return summary;
           var it = items[i++];
-          return findByCode(it.code).then(function (c) {
-            if (!c) { summary.missing.push(it.id); emit({ type: 'item', itemId: it.id, status: 'missing' }); return; }
+          return findByCode(it.code, it.name).then(function (f) {
+            var c = f.c;
+            if (!c) { summary.missing.push(it.id); emit({ type: 'item', itemId: it.id, status: 'missing', detail: 'תוצאות חיפוש: ' + f.results }); return; }
             if (!c.inStock) { summary.missing.push(it.id); emit({ type: 'item', itemId: it.id, status: 'out', productCode: c.productCode }); return; }
             var have = existing[c.productCode] || 0;
             var need = Math.round((it.qty - have) * 100) / 100;
             if (need <= 0) { summary.already++; emit({ type: 'item', itemId: it.id, status: 'already', productCode: c.productCode, price: c.price }); return; }
             return rt.pause().then(function () { return add(c.productCode, need, c.sellingMethod); }).then(function (how) {
               summary.added++; summary.method = how;
-              emit({ type: 'item', itemId: it.id, status: 'added', productCode: c.productCode, qty: need, price: c.price });
+              emit({ type: 'item', itemId: it.id, status: 'added', productCode: c.productCode, qty: need, price: c.price, detail: f.how === 'name' ? 'לפי שם' : '' });
             });
           }).catch(function (e) {
             var m = String(e && e.message || e);

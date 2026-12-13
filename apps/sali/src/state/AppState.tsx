@@ -43,6 +43,8 @@ interface AppState {
   addProduct: (p: Pick<CatalogProduct, "code" | "codeChain" | "name" | "maker">, qty?: number) => string;
   addType: (t: CatalogType, qty?: number) => string;
   setItemQty: (id: string, qty: number) => void;
+  /** Put back an item exactly as it was (undo). */
+  restoreItem: (item: BasketItem) => void;
   setQty: (id: string, qty: number) => void;
   removeItem: (id: string) => void;
   setTerms: (chainId: string, terms: ChainTerms) => void;
@@ -204,6 +206,10 @@ export function AppStateProvider({ children }: { children: React.ReactNode }) {
     [saveBasket],
   );
   const removeItem = useCallback((id: string) => saveBasket((prev) => prev.filter((p) => p.id !== id)), [saveBasket]);
+  const restoreItem = useCallback(
+    (item: BasketItem) => saveBasket((prev) => (prev.some((p) => p.id === item.id) ? prev.map((p) => (p.id === item.id ? item : p)) : [...prev, item])),
+    [saveBasket],
+  );
 
   const saveSettings = useCallback((updater: (prev: Settings) => Settings) => {
     setSettings((prev) => {
@@ -353,7 +359,7 @@ export function AppStateProvider({ children }: { children: React.ReactNode }) {
 
   const value: AppState = {
     ready, basket, settings, feeds, feedIndex, feedStatus, feedError, getSearchIndex, quote,
-    addFromHit, catalog, addProduct, addType, setItemQty: setQty, setQty, removeItem, setTerms, setClub, setDeliveryOffset, deliveryDay, refreshFeeds,
+    addFromHit, catalog, addProduct, addType, setItemQty: setQty, setQty, removeItem, restoreItem, setTerms, setClub, setDeliveryOffset, deliveryDay, refreshFeeds,
     collectNow, collecting, collectLog, collectResults, uploadCode, setUploadCode,
   };
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;

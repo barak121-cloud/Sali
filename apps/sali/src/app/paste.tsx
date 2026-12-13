@@ -8,7 +8,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Bot } from "lucide-react-native";
 import {
   botPayload, candidatesFor, formatILS, fromBot, localResolve, parseList,
-  type CatalogType, type LineCandidates, type Resolution,
+  type BasketItem, type CatalogType, type LineCandidates, type Resolution,
 } from "@sali/core";
 import { useApp } from "@/state/AppState";
 import { BotUnavailable, resolveWithBot } from "@/bot/ai";
@@ -29,14 +29,14 @@ type Phase = "input" | "working" | "chat" | "done";
 export default function PasteScreen() {
   const c = useColors();
   const insets = useSafeAreaInsets();
-  const { catalog, basket, addType, setQty, removeItem } = useApp();
+  const { catalog, basket, addType, setQty, removeItem, restoreItem } = useApp();
   const [text, setText] = useState("");
   const [phase, setPhase] = useState<Phase>("input");
   const [botNote, setBotNote] = useState<string | null>(null);
   const [queue, setQueue] = useState<Question[]>([]);
-  const [answered, setAnswered] = useState<{ q: string; a: string }[]>([]);
+  const [answered, setAnswered] = useState<{ q: string; a: string; question: Question; undo: () => void }[]>([]);
   const [addedIds, setAddedIds] = useState<string[]>([]);
-  const [autoAdded, setAutoAdded] = useState<string[]>([]);
+  const [autoAdded, setAutoAdded] = useState<{ id: string; label: string; removed?: BasketItem }[]>([]);
   const [notFound, setNotFound] = useState<string[]>([]);
   const [showAll, setShowAll] = useState(false);
   const lines = useMemo(() => parseList(text), [text]);
@@ -61,7 +61,7 @@ export default function PasteScreen() {
     }
     const qs: Question[] = [];
     const added: string[] = [];
-    const auto: string[] = [];
+    const auto: { id: string; label: string }[] = [];
     const missing: string[] = [];
     for (const r of res) {
       const cand = cands[r.i];
@@ -77,8 +77,9 @@ export default function PasteScreen() {
       if (r.action === "pick") {
         const t = catalog.types.get(r.typeSig);
         if (t) {
-          added.push(addType(t, r.qty));
-          auto.push(`${t.label}${r.qty !== 1 ? ` ×${r.qty}` : ""}`);
+          const id = addType(t, r.qty);
+          added.push(id);
+          auto.push({ id, label: `${t.label}${r.qty !== 1 ? ` ×${r.qty}` : ""}` });
         }
       } else if (r.action === "ask") {
         qs.push({ key: `a${r.i}`, cand, kind: "choose", qty: r.qty, question: r.question, options: r.options.map((s) => catalog.types.get(s)!).filter(Boolean) });
@@ -92,9 +93,11 @@ export default function PasteScreen() {
   }
 
   const current = queue[0];
-  function answer(label: string, act: () => void) {
-    act();
-    setAnswered((a) => [...a, { q: current.question, a: label }]);
+  /** Every answer returns how to undo it, so "back" can step through the questions again. */
+  function answer(label: string, act: () => () => void) {
+    const undo = act();
+    const question = current;
+    setAnswered((a) => [...a, { q: question.question, a: label, question, undo }]);
     setShowAll(false);
     setQueue((q) => {
       const next = q.slice(1);
@@ -102,10 +105,35 @@ export default function PasteScreen() {
       return next;
     });
   }
+  function back() {
+    const last = answered[answered.length - 1];
+    if (!last) return;
+    last.undo();
+    setAnswered((a) => a.slice(0, -1));
+    setQueue((q) => [last.question, ...q]);
+    setShowAll(false);
+    setPhase("chat");
+  }
+  /** Adds a type and returns how to take exactly that addition back. */
+  function addTypeUndoable(t: CatalogType, qty: number): () => void {
+    const before = basket.find((b) => b.mode === "any" && b.sig === t.sig);
+    const id = addType(t, qty);
+    setAddedIds((ids) => [...ids, id]);
+    return () => {
+      if (before) restoreItem(before);
+      else removeItem(id);
+      setAddedIds((ids) => ids.filter((x) => x !== id));
+    };
+  }
   const pickType = (t: CatalogType) =>
     answer(t.label, () => {
-      if (current.kind === "existing") removeItem(current.cand.existing!.id); // replace what was there
-      setAddedIds((ids) => [...ids, addType(t, current.qty)]);
+      const replaced = current.kind === "existing" ? current.cand.existing! : null;
+      if (replaced) removeItem(replaced.id); // replace what was there
+      const undoAdd = addTypeUndoable(t, current.qty);
+      return () => {
+        undoAdd();
+        if (replaced) restoreItem(replaced);
+      };
     });
 
   const bubble = (who: "bot" | "me", body: React.ReactNode, key?: string | number) => (
@@ -182,7 +210,41 @@ export default function PasteScreen() {
               }${notFound.length ? ` לא מצאתי ${notFound.length}.` : ""}`,
               "summary",
             )}
-            {autoAdded.length > 0 && bubble("bot", <T variant="subheadline">נוספו: {autoAdded.join(" · ")}</T>, "auto")}
+            {autoAdded.length > 0 &&
+              bubble(
+                "bot",
+                <View style={{ gap: 4 }}>
+                  <T variant="subheadline">נוספו:</T>
+                  {autoAdded.map((x) => (
+                    <View key={x.id} style={{ flexDirection: "row", alignItems: "center", gap: space.s }}>
+                      <T variant="subheadline" style={{ flex: 1, textDecorationLine: x.removed ? "line-through" : "none" }} color={x.removed ? c.textSecondary : c.textPrimary}>
+                        {x.label}
+                      </T>
+                      {x.removed ? (
+                        <TextButton
+                          title="החזרה"
+                          onPress={() => {
+                            restoreItem(x.removed!);
+                            setAutoAdded((l) => l.map((y) => (y.id === x.id ? { ...y, removed: undefined } : y)));
+                          }}
+                        />
+                      ) : (
+                        <TextButton
+                          title="הסרה"
+                          color={c.critical}
+                          onPress={() => {
+                            const item = basket.find((b) => b.id === x.id);
+                            if (!item) return;
+                            removeItem(x.id);
+                            setAutoAdded((l) => l.map((y) => (y.id === x.id ? { ...y, removed: item } : y)));
+                          }}
+                        />
+                      )}
+                    </View>
+                  ))}
+                </View>,
+                "auto",
+              )}
             {answered.map((x, k) => (
               <React.Fragment key={k}>
                 {bubble("bot", x.q)}
@@ -195,16 +257,22 @@ export default function PasteScreen() {
                 <View style={{ flexDirection: "row", flexWrap: "wrap", gap: space.s }}>
                   {current.kind === "existing" ? (
                     <>
-                      {chip("אין שינוי", () => answer("אין שינוי", () => {}), true)}
+                      {chip("אין שינוי", () => answer("אין שינוי", () => () => {}), true)}
                       {current.qty !== current.cand.existing!.qty &&
-                        chip(`לעדכן כמות ל-${current.qty}`, () => answer(`כמות ${current.qty}`, () => setQty(current.cand.existing!.id, current.qty)))}
+                        chip(`לעדכן כמות ל-${current.qty}`, () =>
+                          answer(`כמות ${current.qty}`, () => {
+                            const prev = current.cand.existing!;
+                            setQty(prev.id, current.qty);
+                            return () => restoreItem(prev);
+                          }),
+                        )}
                       {chip("בחירה אחרת", () => setShowAll((v) => !v))}
                     </>
                   ) : (
                     <>
                       {current.options.map((t, k) => chip(t.label, () => pickType(t), k === 0, t.sig))}
                       {chip("הרשימה המלאה", () => setShowAll((v) => !v))}
-                      {chip("לדלג", () => answer("דילגתי", () => {}))}
+                      {chip("לדלג", () => answer("דילגתי", () => () => {}))}
                     </>
                   )}
                 </View>
@@ -222,6 +290,9 @@ export default function PasteScreen() {
                   </Card>
                 )}
               </>
+            )}
+            {answered.length > 0 && (
+              <View style={{ flexDirection: "row" }}>{chip("↩ חזרה לשאלה הקודמת", back, false, "back")}</View>
             )}
             {phase === "done" && (
               <>

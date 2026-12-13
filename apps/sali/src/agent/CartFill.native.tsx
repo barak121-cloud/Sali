@@ -76,12 +76,14 @@ export default function CartFill({ chainId }: { chainId: string }) {
     if (m.type === "adapter") {
       const r = await send("loginState");
       const loggedIn = r?.result?.loggedIn === true;
+      add(`אתר נטען (${m.version}) · מחובר: ${loggedIn ? "כן" : r?.result?.loggedIn === false ? "לא" : "לא ברור"}${r?.error ? ` · ${r.error}` : ""}`);
       if (phase === "loading" || phase === "login") setPhase(loggedIn ? "ready" : "login");
       return;
     }
     if (m.type === "item") {
       setStatus((s) => ({ ...s, [m.itemId]: m.status }));
-      add(`${m.status}${m.error ? ` (${m.error})` : ""}`);
+      const name = items.find((i) => i.id === m.itemId)?.name ?? m.itemId;
+      add(`${name}: ${m.status}${m.detail ? ` · ${m.detail}` : ""}${m.error ? ` (${m.error})` : ""}`);
       return;
     }
     if (m.type === "result" || m.type === "error") {
@@ -98,7 +100,7 @@ export default function CartFill({ chainId }: { chainId: string }) {
     setPhase("filling");
     setStatus(Object.fromEntries(items.map((i) => [i.id, "pending" as ItemStatus])));
     add(`מילוי ב${chainNames[chainId]}: ${items.length} פריטים`);
-    const r = await send("fill", { items: items.map(({ id, code, qty }) => ({ id, code, qty })), allowReplace });
+    const r = await send("fill", { items: items.map(({ id, code, qty, name }) => ({ id, code, qty, name })), allowReplace });
     if (r.type === "error") {
       add(`נעצר: ${r.error}`);
       setNotice(
@@ -115,7 +117,10 @@ export default function CartFill({ chainId }: { chainId: string }) {
       setPhase("confirm-replace");
       return;
     }
-    add(`הסתיים: נוספו ${r.result?.added ?? 0}, כבר היו ${r.result?.already ?? 0}, חסרים ${r.result?.missing?.length ?? 0}`);
+    add(`הסתיים: נוספו ${r.result?.added ?? 0}, כבר היו ${r.result?.already ?? 0}, חסרים ${r.result?.missing?.length ?? 0}, שגיאות ${r.result?.errors ?? 0}`);
+    if (!r.result?.added && !r.result?.already) {
+      setNotice("לא נוסף אף פריט. לחצו על \"העתקת יומן\" למטה ושלחו לי את היומן, כדי שאבין מה האתר החזיר.");
+    }
     setPhase("review");
   }
 
@@ -251,8 +256,10 @@ export default function CartFill({ chainId }: { chainId: string }) {
                 </T>
               </Card>
             )}
-            {log.length > 0 && <TextButton title="העתקת יומן (בלי פרטים אישיים)" onPress={() => void Clipboard.setStringAsync(log.join("\n"))} />}
           </>
+        )}
+        {log.length > 0 && (
+          <TextButton title="העתקת יומן (בלי פרטים אישיים)" onPress={() => void Clipboard.setStringAsync(log.join("\n"))} />
         )}
       </ScrollView>
       <View style={{ flex: 1, borderTopWidth: 1, borderColor: c.separator, paddingBottom: insets.bottom }}>
