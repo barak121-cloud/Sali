@@ -1,3 +1,4 @@
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 import React from "react";
 import { Platform, Pressable, ScrollView, View } from "react-native";
 import { router } from "expo-router";
@@ -16,6 +17,7 @@ function dayLabel(offset: number): string {
 
 export default function ResultsScreen() {
   const c = useColors();
+  const insets = useSafeAreaInsets();
   const { quote, settings, setDeliveryOffset, deliveryDay } = useApp();
 
   if (!quote || !quote.winner) {
@@ -32,7 +34,7 @@ export default function ResultsScreen() {
   const stale = (hoursOld(w.updatedAt) ?? 0) > config.staleHours;
 
   return (
-    <ScrollView contentContainerStyle={{ padding: space.l, paddingBottom: 60, gap: space.m }}>
+    <ScrollView contentContainerStyle={{ padding: space.l, paddingBottom: 60 + insets.bottom, gap: space.m }}>
       <View style={{ flexDirection: "row", flexWrap: "wrap", gap: space.s }}>
         {[1, 2, 3, 4, 5, 6].map((d) => {
           const on = (settings.deliveryOffset ?? 1) === d;

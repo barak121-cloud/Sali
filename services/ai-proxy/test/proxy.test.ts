@@ -98,3 +98,14 @@ test("feed upload refuses unknown chains, non-gzip bodies, and works only when c
   assert.equal((await handle(req("/v1/feed/victory.json", new Uint8Array([1, 2, 3])), env)).status, 400);
   assert.equal((await handle(req("/v1/feed/victory.json", gz), feedEnv(undefined))).status, 503);
 });
+
+test("the app's connection code also opens the AI route", async () => {
+  let forwarded = false;
+  const env = { ANTHROPIC_API_KEY: "k", FEED_UPLOAD_CODE: "conn-code-123", ALLOWED_MODELS: "claude-haiku-5-5" } as any;
+  const req = (dev: string) =>
+    new Request("https://x/v1/messages", { method: "POST", headers: { "x-sali-device": dev, "content-type": "application/json" }, body: JSON.stringify({ model: "claude-haiku-5-5", max_tokens: 10, messages: [{ role: "user", content: "hi" }] }) });
+  const fake = async () => { forwarded = true; return new Response("{}", { status: 200 }); };
+  assert.equal((await handle(req("nope"), env, fake as any)).status, 401);
+  assert.equal((await handle(req("conn-code-123"), env, fake as any)).status, 200);
+  assert.ok(forwarded);
+});

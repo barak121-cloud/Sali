@@ -9,6 +9,8 @@ export interface BasketItem {
   codeChain?: string;
   name: string;
   maker?: string;
+  /** Product type for "no brand preference" (mode "any"); see catalog.ts. */
+  sig?: string;
   /** Weekly quantity. 0 = not this week (BAS-2). */
   qty: number;
   mode: ItemMode;

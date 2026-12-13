@@ -1,3 +1,4 @@
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 import React from "react";
 import { FlatList, View } from "react-native";
 import { Stack, useLocalSearchParams } from "expo-router";
@@ -8,6 +9,7 @@ import { space, useColors } from "@/theme";
 
 export default function StoreBreakdown() {
   const c = useColors();
+  const insets = useSafeAreaInsets();
   const { chainId } = useLocalSearchParams<{ chainId: string }>();
   const { quote } = useApp();
   const s = quote?.stores.find((x) => x.chainId === chainId);
@@ -18,7 +20,7 @@ export default function StoreBreakdown() {
     <View style={{ flex: 1 }}>
       <Stack.Screen options={{ title: s.name }} />
       <FlatList
-        contentContainerStyle={{ padding: space.l, paddingBottom: 40 }}
+        contentContainerStyle={{ padding: space.l, paddingBottom: 40 + insets.bottom }}
         data={lines}
         keyExtractor={(l) => l.itemId}
         ListHeaderComponent={

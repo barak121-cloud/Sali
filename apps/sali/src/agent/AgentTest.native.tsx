@@ -1,3 +1,4 @@
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 // Android agent test (M0 spike b, first part): the chain's own site in a WebView,
 // cookie rule, login state, search one basket item, add it to the cart, stop.
 // It never goes to checkout: the guard blocks navigation and the in-page guard blocks clicks.
@@ -19,6 +20,7 @@ type Step = "idle" | "cookies" | "login" | "search" | "product" | "add" | "done"
 
 export default function AgentTest({ chainId: initial }: { chainId?: string }) {
   const c = useColors();
+  const insets = useSafeAreaInsets();
   const { basket } = useApp();
   const [chainId, setChainId] = useState(initial && chainSites[initial] ? initial : "shufersal");
   const [log, setLog] = useState<string[]>([]);
@@ -110,7 +112,7 @@ export default function AgentTest({ chainId: initial }: { chainId?: string }) {
         {blockedMsg && <Banner tone="warning">{blockedMsg}</Banner>}
         <PrimaryButton title={step === "idle" || step === "done" ? "הרצת בדיקה" : "רץ…"} disabled={step !== "idle" && step !== "done"} onPress={run} />
       </View>
-      <View style={{ flex: 1, borderTopWidth: 1, borderColor: c.separator }}>
+      <View style={{ flex: 1, borderTopWidth: 1, borderColor: c.separator, paddingBottom: insets.bottom }}>
         <WebView
           ref={web}
           source={{ uri: chainSites[chainId] }}

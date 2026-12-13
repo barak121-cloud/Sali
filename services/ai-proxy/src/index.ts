@@ -33,7 +33,7 @@ interface StorageLike {
 export const UPLOAD_CHAINS = ["victory", "carrefour", "hazi-hinam"];
 const MAX_FEED_BYTES = 1_900_000;
 
-const VERSION = "0.1.0";
+const VERSION = "0.2.0";
 const ANTHROPIC_URL = "https://api.anthropic.com/v1/messages";
 const ANTHROPIC_VERSION = "2023-06-01";
 const MAX_BODY_BYTES = 64 * 1024;
@@ -79,7 +79,8 @@ export async function handle(req: Request, env: Env, doFetch: FetchLike = fetch)
   if (!(req.method === "POST" && url.pathname === "/v1/messages")) return json(404, { error: "not_found" }, env);
 
   const token = req.headers.get("x-sali-device") ?? "";
-  const known = list(env.DEVICE_TOKENS);
+  // The connection code typed once in the app (FEED_UPLOAD_CODE) also counts as a device token.
+  const known = [...list(env.DEVICE_TOKENS), ...(env.FEED_UPLOAD_CODE ? [env.FEED_UPLOAD_CODE] : [])];
   if (!token || !known.some((t) => sameSecret(t, token))) return json(401, { error: "unknown_device" }, env);
   if (!env.ANTHROPIC_API_KEY) return json(503, { error: "not_configured" }, env);
 

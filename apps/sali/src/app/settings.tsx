@@ -1,3 +1,4 @@
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 import React, { useState } from "react";
 import { Platform, ScrollView, Switch, TextInput, View } from "react-native";
 import { router } from "expo-router";
@@ -35,12 +36,13 @@ function MoneyField({ label, value, onCommit }: { label: string; value: number; 
 
 export default function SettingsScreen() {
   const c = useColors();
+  const insets = useSafeAreaInsets();
   const { settings, setTerms, setClub, feedIndex, feedStatus, feedError, refreshFeeds, collectNow, collecting, collectLog, uploadCode, setUploadCode } = useApp();
   const [codeDraft, setCodeDraft] = useState<string | null>(null);
   const [updateMsg, setUpdateMsg] = useState<string>();
 
   return (
-    <ScrollView contentContainerStyle={{ paddingBottom: 60 }}>
+    <ScrollView contentContainerStyle={{ paddingBottom: 60 + insets.bottom }}>
       <SectionTitle>תנאי משלוח (בדקו מול האתר ועדכנו)</SectionTitle>
       {Object.keys(settings.terms).map((chainId) => {
         const t = settings.terms[chainId];
@@ -101,7 +103,7 @@ export default function SettingsScreen() {
           <>
             <Card>
               <View style={{ flexDirection: "row", alignItems: "center", minHeight: 44, paddingHorizontal: space.l, gap: space.m }}>
-                <T style={{ flex: 1 }}>קוד חיבור</T>
+                <T style={{ flex: 1 }}>קוד חיבור (מחירים ובוט)</T>
                 <TextInput
                   value={codeDraft ?? uploadCode}
                   onChangeText={setCodeDraft}

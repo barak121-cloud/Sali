@@ -11,6 +11,8 @@ export interface QuoteStore {
   feed: StoreFeed;
   terms: ChainTerms;
   clubMember?: boolean;
+  /** Items of each product type in this store (catalog.byStore), for "no brand preference". */
+  typeItems?: Map<string, FeedItem[]>;
 }
 
 export interface QuoteOptions {
@@ -82,6 +84,12 @@ export interface QuoteResult {
 const round2 = (n: number) => Math.round(n * 100) / 100;
 
 function priceIn(store: QuoteStore, item: BasketItem): FeedItem | undefined {
+  if (item.mode === "any" && item.sig) {
+    // No brand preference: the cheapest product of the same type in this store.
+    const list = store.typeItems?.get(item.sig);
+    if (list?.length) return list.reduce((a, b) => (b.price < a.price ? b : a));
+    // Without a type index, fall back to the exact product.
+  }
   if (!isSharedBarcode(item.code) && item.codeChain && item.codeChain !== store.chainId) return undefined;
   return store.feed.items.get(item.code);
 }

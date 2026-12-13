@@ -2,6 +2,7 @@ import React, { createContext, useCallback, useContext, useEffect, useMemo, useR
 import {
   KEYS,
   FEED_BASE_URL,
+  buildCatalog,
   buildSearchIndex,
   chainNames,
   defaultChainTerms,
@@ -11,6 +12,9 @@ import {
   readJson,
   writeJson,
   type BasketItem,
+  type Catalog,
+  type CatalogProduct,
+  type CatalogType,
   type ChainTerms,
   type FeedIndex,
   type QuoteResult,
@@ -34,6 +38,11 @@ interface AppState {
   searchIndex: ReturnType<typeof buildSearchIndex>;
   quote: QuoteResult | null;
   addFromHit: (hit: SearchHit) => void;
+  /** Product types for search and "no brand preference" (built after prices load). */
+  catalog: Catalog | null;
+  addProduct: (p: Pick<CatalogProduct, "code" | "codeChain" | "name" | "maker">, qty?: number) => string;
+  addType: (t: CatalogType, qty?: number) => string;
+  setItemQty: (id: string, qty: number) => void;
   setQty: (id: string, qty: number) => void;
   removeItem: (id: string) => void;
   setTerms: (chainId: string, terms: ChainTerms) => void;
@@ -261,6 +270,48 @@ export function AppStateProvider({ children }: { children: React.ReactNode }) {
   }, [collecting, refreshFeeds]);
 
   const searchIndex = useMemo(() => buildSearchIndex(feeds), [feeds]);
+  const [catalog, setCatalog] = useState<Catalog | null>(null);
+  useEffect(() => {
+    if (!feeds.length) return;
+    // Building types takes a moment on the phone; let the screen render first.
+    const t = setTimeout(() => setCatalog(buildCatalog(feeds)), 30);
+    return () => clearTimeout(t);
+  }, [feeds]);
+
+  const addProduct = useCallback(
+    (p: Pick<CatalogProduct, "code" | "codeChain" | "name" | "maker">, qty = 1) => {
+      let id = "";
+      saveBasket((prev) => {
+        const existing = prev.find((b) => b.mode === "exact" && b.code === p.code && b.codeChain === p.codeChain);
+        if (existing) {
+          id = existing.id;
+          return prev.map((b) => (b === existing ? { ...b, qty: b.qty + qty } : b));
+        }
+        id = newId();
+        return [...prev, { id, code: p.code, codeChain: p.codeChain, name: p.name, maker: p.maker || undefined, qty, mode: "exact", addedAt: Date.now() }];
+      });
+      return id;
+    },
+    [saveBasket],
+  );
+
+  const addType = useCallback(
+    (t: CatalogType, qty = 1) => {
+      let id = "";
+      saveBasket((prev) => {
+        const existing = prev.find((b) => b.mode === "any" && b.sig === t.sig);
+        if (existing) {
+          id = existing.id;
+          return prev.map((b) => (b === existing ? { ...b, qty: b.qty + qty } : b));
+        }
+        id = newId();
+        const sample = t.products[0];
+        return [...prev, { id, code: sample?.code ?? "", codeChain: sample?.codeChain, name: t.label, qty, mode: "any", sig: t.sig, addedAt: Date.now() }];
+      });
+      return id;
+    },
+    [saveBasket],
+  );
 
   const quote = useMemo(() => {
     if (!feeds.length || !basket.some((b) => b.qty > 0)) return null;
@@ -272,13 +323,14 @@ export function AppStateProvider({ children }: { children: React.ReactNode }) {
         feed: f,
         terms: settings.terms[f.chainId] ?? defaultChainTerms[f.chainId] ?? { deliveryFee: 0, minOrder: 0 },
         clubMember: !!settings.clubs?.[f.chainId],
+        typeItems: catalog?.byStore.get(f.chainId),
       }));
     return quoteBasket(basket, stores, { day: deliveryDay });
-  }, [basket, feeds, settings, deliveryDay]);
+  }, [basket, feeds, settings, deliveryDay, catalog]);
 
   const value: AppState = {
     ready, basket, settings, feeds, feedIndex, feedStatus, feedError, searchIndex, quote,
-    addFromHit, setQty, removeItem, setTerms, setClub, setDeliveryOffset, deliveryDay, refreshFeeds,
+    addFromHit, catalog, addProduct, addType, setItemQty: setQty, setQty, removeItem, setTerms, setClub, setDeliveryOffset, deliveryDay, refreshFeeds,
     collectNow, collecting, collectLog, collectResults, uploadCode, setUploadCode,
   };
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;

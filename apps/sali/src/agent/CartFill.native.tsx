@@ -1,3 +1,4 @@
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 // Android cart fill (CRT): the chain's own site in a WebView with the user's own login.
 // Adds every basket item with its quantity, offers an approved substitute for a missing
 // item, reads the cart total and compares it with the quote, then stops before payment.
@@ -21,6 +22,7 @@ type Phase = "loading" | "login" | "ready" | "filling" | "confirm-replace" | "re
 
 export default function CartFill({ chainId }: { chainId: string }) {
   const c = useColors();
+  const insets = useSafeAreaInsets();
   const { basket, quote } = useApp();
   const web = useRef<Handle>(null);
   const seq = useRef(1);
@@ -37,9 +39,13 @@ export default function CartFill({ chainId }: { chainId: string }) {
   const items = useMemo(
     () =>
       basket
-        .filter((b) => b.qty > 0 && (isSharedBarcode(b.code) || b.codeChain === chainId))
-        .map((b) => ({ id: b.id, code: b.code, qty: b.qty, name: b.name })),
-    [basket, chainId],
+        .map((b) => {
+          // "No brand preference" items fill with the product the quote chose in this store.
+          const chosen = storeQuote?.lines.find((l) => l.itemId === b.id)?.match;
+          return { id: b.id, code: chosen?.code ?? b.code, qty: b.qty, name: chosen?.name ?? b.name, codeChain: chosen ? (isSharedBarcode(chosen.code) ? undefined : chainId) : b.codeChain };
+        })
+        .filter((b) => b.qty > 0 && b.code && (isSharedBarcode(b.code) || b.codeChain === chainId)),
+    [basket, chainId, storeQuote],
   );
   const expectedFor = (id: string) => storeQuote?.lines.find((l) => l.itemId === id && !l.missing)?.amount ?? 0;
 
@@ -249,7 +255,7 @@ export default function CartFill({ chainId }: { chainId: string }) {
           </>
         )}
       </ScrollView>
-      <View style={{ flex: 1, borderTopWidth: 1, borderColor: c.separator }}>
+      <View style={{ flex: 1, borderTopWidth: 1, borderColor: c.separator, paddingBottom: insets.bottom }}>
         <WebView
           ref={web}
           source={{ uri: fillStartUrl[chainId] }}

@@ -1,3 +1,4 @@
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 import React from "react";
 import { ActivityIndicator, FlatList, Pressable, View } from "react-native";
 import { Link, Stack, router } from "expo-router";
@@ -9,7 +10,8 @@ import { space, useColors } from "@/theme";
 
 export default function BasketScreen() {
   const c = useColors();
-  const { ready, basket, setQty, removeItem, quote, feeds, feedStatus } = useApp();
+  const insets = useSafeAreaInsets();
+  const { ready, basket, setQty, removeItem, quote, feeds, feedStatus, catalog } = useApp();
   const active = basket.filter((b) => b.qty > 0).length;
 
   return (
@@ -36,7 +38,7 @@ export default function BasketScreen() {
         <ActivityIndicator style={{ marginTop: 40 }} />
       ) : (
         <FlatList
-          contentContainerStyle={{ padding: space.l, paddingBottom: 140 }}
+          contentContainerStyle={{ padding: space.l, paddingBottom: 140 + insets.bottom }}
           data={basket}
           keyExtractor={(i) => i.id}
           ListHeaderComponent={
@@ -58,9 +60,12 @@ export default function BasketScreen() {
             </Card>
           }
           renderItem={({ item, index }) => {
-            const prices = feeds
-              .map((f) => (item.codeChain && item.codeChain !== f.chainId ? undefined : f.items.get(item.code)?.price))
-              .filter((p): p is number => p !== undefined);
+            const prices =
+              item.mode === "any" && item.sig && catalog
+                ? Object.values(catalog.types.get(item.sig)?.minPrice ?? {})
+                : feeds
+                    .map((f) => (item.codeChain && item.codeChain !== f.chainId ? undefined : f.items.get(item.code)?.price))
+                    .filter((p): p is number => p !== undefined);
             const low = prices.length ? Math.min(...prices) : undefined;
             const first = index === 0;
             const last = index === basket.length - 1;
@@ -78,7 +83,9 @@ export default function BasketScreen() {
                   <View style={{ flex: 1, opacity: item.qty === 0 ? 0.45 : 1 }}>
                     <T numberOfLines={2}>{item.name}</T>
                     <T variant="subheadline" color={c.textSecondary} numberOfLines={1}>
-                      {[item.maker, low !== undefined ? `מ-${formatILS(low)}` : "לא נמצא ברשתות"].filter(Boolean).join(" · ")}
+                      {[item.mode === "any" ? "ללא העדפת מותג" : item.maker, low !== undefined ? `מ-${formatILS(low)}` : catalog || item.mode !== "any" ? "לא נמצא ברשתות" : ""]
+                        .filter(Boolean)
+                        .join(" · ")}
                     </T>
                   </View>
                   {item.qty === 0 && (
@@ -95,7 +102,7 @@ export default function BasketScreen() {
         />
       )}
       {quote && quote.winner && (
-        <View style={{ position: "absolute", left: 0, right: 0, bottom: 0, padding: space.l, paddingBottom: space.xxl, backgroundColor: c.bgGrouped + "F2", gap: space.s }}>
+        <View style={{ position: "absolute", left: 0, right: 0, bottom: 0, padding: space.l, paddingBottom: space.l + insets.bottom, backgroundColor: c.bgGrouped + "F2", gap: space.s }}>
           <T variant="footnote" color={c.textSecondary} style={{ textAlign: "center" }}>
             {quote.winnerIsFallback
               ? quote.winner.belowMinBy > 0
