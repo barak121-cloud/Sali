@@ -144,8 +144,9 @@ export const SHUFERSAL = String.raw`
           if (i >= items.length) return summary;
           var it = items[i++];
           return findByCode(it.code, it.name).then(function (f) {
-            var c = f.c;
-            if (!c) { summary.missing.push(it.id); emit({ type: 'item', itemId: it.id, status: 'missing', detail: 'מק"ט ' + skuOf(it.code) }); return; }
+            var c = f.how === 'code' ? f.c : null;
+            // A name match is never added on its own (MAT-1): the user approves it as a substitute.
+            if (!c) { summary.missing.push(it.id); emit({ type: 'item', itemId: it.id, status: 'missing', detail: f.c ? 'נמצא רק לפי שם: ' + f.c.name : 'מק"ט ' + skuOf(it.code) }); return; }
             if (!c.inStock) { summary.missing.push(it.id); emit({ type: 'item', itemId: it.id, status: 'out', productCode: c.productCode }); return; }
             var line = existing[c.productCode];
             var have = line ? line.qty : 0;
@@ -156,7 +157,7 @@ export const SHUFERSAL = String.raw`
             return rt.pause().then(op).then(function (how) {
               existing[c.productCode] = { qty: it.qty, entry: line ? line.entry : null };
               summary.added++; summary.method = how;
-              emit({ type: 'item', itemId: it.id, status: 'added', productCode: c.productCode, qty: it.qty, price: c.price, detail: (f.how === 'name' ? 'לפי שם · ' : '') + c.productCode + (have ? ' · היה ' + have : '') });
+              emit({ type: 'item', itemId: it.id, status: 'added', productCode: c.productCode, qty: it.qty, price: c.price, detail: c.productCode + (have ? ' · היה ' + have : '') });
             });
           }).catch(function (e) {
             var m = String(e && e.message || e);

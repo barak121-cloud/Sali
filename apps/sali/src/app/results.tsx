@@ -154,7 +154,7 @@ export default function ResultsScreen() {
             <PrimaryButton title={`מילוי עגלה ב${w.name}`} onPress={() => router.push(`/fill?chain=${w.chainId}`)} />
             {quote.split &&
               quote.split.parts.map((p) => (
-                <TextButton key={p.chainId} title={`מילוי החלק של ${p.name} בפיצול`} onPress={() => router.push(`/fill?chain=${p.chainId}`)} />
+                <TextButton key={p.chainId} title={`מילוי החלק של ${p.name} בפיצול`} onPress={() => router.push(`/fill?chain=${p.chainId}&part=1`)} />
               ))}
           </>
         ) : (

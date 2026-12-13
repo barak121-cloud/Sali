@@ -92,3 +92,11 @@ def test_set_price_reading_and_shufersal_end_of_day():
           "items": [{"itemcode": "1", "rewardtype": "1", "minqty": "1", "discountedprice": "15"}], "clubs": ["0 - כלל הלקוחות"]}
     out = compact_promos([sh], prices, "2026-12-13")
     assert out[0][3] == "2026-12-13T23:59"
+
+
+def test_source_time_reads_file_names_in_israel_time():
+    from build_feed import source_time
+    assert source_time(["pricefull7290058140886-039-202610120515.gz"]) == "2026-10-12T02:15:00+00:00"
+    assert source_time(["PriceFull7290027600007-413-202612130300.xml", "x-202612131100.gz"]) == "2026-12-13T09:00:00+00:00"
+    assert source_time(["Stores7290058140886-000-20261211-050501.xml"]) == "2026-12-11T03:05:00+00:00"
+    assert source_time(["readme.txt"]) is None

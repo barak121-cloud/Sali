@@ -35,12 +35,17 @@ export function parseList(text: string): ListLine[] {
       const lead = s.match(/^(\d+(?:\.\d+)?)\s+(?!%|יח|ליטר|ל'|ק"ג|קג|גרם|גר|מ"ל)(.+)$/);
       const tail = s.match(/^(.+?)\s+(\d+(?:\.\d+)?)\s*(?:יח'?|יחידות)?$/);
       const word = s.match(/^(\S+)\s+(.+)$/);
+      const tailWord = s.match(/^(.+?)\s+(\S+)$/);
       if (lead) {
         qty = Number(lead[1]);
         s = lead[2];
       } else if (word && NUM_WORDS[word[1]]) {
         qty = NUM_WORDS[word[1]];
         s = word[2];
+      } else if (tailWord && NUM_WORDS[tailWord[2]]) {
+        // "במבה שלושה" — a number word at the end
+        qty = NUM_WORDS[tailWord[2]];
+        s = tailWord[1];
       } else if (tail && !/%$/.test(tail[2]) && Number(tail[2]) <= 30) {
         qty = Number(tail[2]);
         s = tail[1];
@@ -96,11 +101,25 @@ export function localResolve(c: LineCandidates): Resolution {
 }
 
 /** What the bot gets: the list lines, their candidate types and the names already in the basket (rule 5). */
+/**
+ * Rule 5: what the user pasted may carry a phone number, an email, an address or a long number
+ * (a card or an ID). Those are cut before anything leaves the phone; the product words stay.
+ */
+export function scrubLine(text: string): string {
+  return text
+    .replace(/[\w.+-]+@[\w-]+(?:\.[\w-]+)+/g, "[…]")
+    .replace(/(?:\+?972[-\s]?|0)(?:[23489]|5\d|7\d)[-\s]?\d{3}[-\s]?\d{4}\b/g, "[…]")
+    .replace(/\d[\d\s-]{7,}\d/g, "[…]")
+    .replace(/(?:רחוב|רח'|שדרות|שד'|דירה|קומה|כניסה|ת\.ד|מיקוד)\s*\S+(?:\s+\d+\S*)?/g, "[…]")
+    .replace(/\s{2,}/g, " ")
+    .trim();
+}
+
 export function botPayload(cands: LineCandidates[], basket: BasketItem[]) {
   return {
     lines: cands.map((c) => ({
       i: c.line.i,
-      text: c.line.raw,
+      text: scrubLine(c.line.raw),
       qty: c.line.qty,
       candidates: c.types.map((t, k) => ({ id: `c${k}`, type: t.label, products: t.products.length, examples: t.products.slice(0, 3).map((p) => p.name) })),
       alreadyInBasket: c.existing ? c.existing.name : null,

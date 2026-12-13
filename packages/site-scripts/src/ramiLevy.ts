@@ -102,7 +102,8 @@ export const RAMI_LEVY = String.raw`
       .then(function (j) {
         var lines = (Array.isArray(j.items) ? j.items : []).filter(function (i) { return !DELIVERY_LINE.test(i.name || ''); });
         mem.cart = lines.map(function (i) { return { id: String(i.id), q: Number(i.quantity), n: i.name || '' }; });
-        return { total: typeof j.price === 'number' ? j.price : rt.num(j.price), lines: mem.cart };
+        mem.lastTotal = typeof j.price === 'number' ? j.price : rt.num(j.price);
+        return { total: mem.lastTotal, lines: mem.cart };
       });
   }
 
@@ -147,8 +148,9 @@ export const RAMI_LEVY = String.raw`
         if (i >= items.length) return finish();
         var it = items[i++];
         return rt.pause().then(function () { return findProduct(it); }).then(function (f) {
-          var c = f.c;
-          if (!c) { summary.missing.push(it.id); emit({ type: 'item', itemId: it.id, status: 'missing', detail: 'נבדקו ' + f.seen + ' תוצאות' }); return; }
+          var c = f.how === 'code' ? f.c : null;
+          // A name match is never added on its own (MAT-1): the user approves it as a substitute.
+          if (!c) { summary.missing.push(it.id); emit({ type: 'item', itemId: it.id, status: 'missing', detail: f.c ? 'נמצא רק לפי שם: ' + f.c.name : 'נבדקו ' + f.seen + ' תוצאות' }); return; }
           if (!c.inStock) { summary.missing.push(it.id); emit({ type: 'item', itemId: it.id, status: 'out', productCode: c.productId }); return; }
           var have = map[c.productId] || 0;
           if (have >= it.qty) { summary.already++; emit({ type: 'item', itemId: it.id, status: 'already', productCode: c.productId, price: c.price }); return; }
@@ -187,16 +189,18 @@ export const RAMI_LEVY = String.raw`
     },
     addOne: function (a) {
       if (!ready()) throw new Error('not-ready');
+      // Without the current cart a sync would replace it with this one item.
+      if (!mem.cart) throw new Error('cart-unknown');
       var payload = {};
       (mem.cart || []).forEach(function (l) { payload[l.id] = Number(l.q).toFixed(2); });
       payload[a.productCode] = Number(a.qty).toFixed(2);
       return sync(payload).then(function (res) { return { ok: res.lines.some(function (l) { return l.id === String(a.productCode); }) }; });
     },
+    // No request: a fresh sync would write Sali's copy of the cart over changes made elsewhere.
+    // The total is the one the site returned on Sali's own last sync.
     readCart: function () {
       if (!mem.cart) return { total: null, count: null };
-      var payload = {};
-      mem.cart.forEach(function (l) { payload[l.id] = Number(l.q).toFixed(2); });
-      return sync(payload).then(function (res) { return { total: res.total, count: res.lines.length }; });
+      return { total: mem.lastTotal == null ? null : mem.lastTotal, count: mem.cart.length };
     }
   };
   rt.post({ type: 'adapter', chain: 'rami-levy', version: window.__saliAdapter.version });

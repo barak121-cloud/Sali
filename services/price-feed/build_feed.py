@@ -34,6 +34,29 @@ STORES = {
 }
 STEP_TIMEOUT = 600
 FEED_VERSION = 1
+STAMP = re.compile(r"(20\d{6})[-_]?(\d{4})")
+
+
+def source_time(names: list[str]) -> str | None:
+    """Newest timestamp in transparency file names (local Israel time) as UTC ISO.
+
+    The feed's freshness must be the price file's own time, not the time this job ran:
+    on 2026-12-13 Rami Levy's newest PriceFull for store 039 was from 2026-10-12.
+    """
+    from zoneinfo import ZoneInfo
+
+    best = None
+    for n in names:
+        m = STAMP.search(n)
+        if not m:
+            continue
+        try:
+            t = datetime.strptime(m.group(1) + m.group(2), "%Y%m%d%H%M").replace(tzinfo=ZoneInfo("Asia/Jerusalem"))
+        except ValueError:
+            continue
+        if best is None or t > best:
+            best = t
+    return best.astimezone(timezone.utc).isoformat(timespec="seconds") if best else None
 
 
 def _num(text: str | None) -> float | None:
@@ -143,6 +166,8 @@ def compact_promos(raw: list[dict], prices: dict[str, float], today: str) -> lis
         reward = (lead.get("rewardtype") or "").strip()
         try:
             q = float(lead.get("minqty") or 1) or 1.0
+            if q < 1:  # weight deals with a fractional MinQty: meaning unclear, skipped (same as feedBuild.ts)
+                continue
             mx = float(lead.get("maxqty") or 0)
         except ValueError:
             continue
@@ -226,6 +251,17 @@ async def build_store(chain_id: str, work: Path) -> tuple[dict, list[list] | Non
         if not items:
             raise RuntimeError("PriceFull had no usable items")
         meta.update(ok=True, items=len(items), seconds=round(time.monotonic() - started, 1))
+        meta["sourceFile"] = files[0].name
+        meta["sourceAt"] = source_time([f.name for f in files])
+        try:
+            # Diagnostics: are partial Price files newer than the PriceFull being published?
+            dfiles = await asyncio.wait_for(
+                download(enum, work / f"{chain_id}-delta", "PRICE_FILE", int(store_id), limit=3), 300
+            )
+            meta["deltaFiles"] = sorted(f.name for f in dfiles)
+            meta["deltaAt"] = source_time([f.name for f in dfiles])
+        except Exception as e:  # noqa: BLE001 - diagnostics only
+            meta["deltaError"] = f"{type(e).__name__}: {e}"[:200]
         promos_raw: list[dict] = []
         try:
             pfiles = await asyncio.wait_for(
@@ -280,10 +316,12 @@ def write_feed(out: Path, results: list[tuple[dict, list[list] | None]], previou
             (out / f'promo-sample-{meta["chainId"]}.json').write_text(
                 json.dumps({"stats": stats, "sample": sample}, ensure_ascii=False, indent=1), encoding="utf-8")
         if items is not None:
-            meta["updatedAt"] = now
+            # Freshness = the price file's own time (falls back to the build time when the name has none).
+            meta["builtAt"] = now
+            meta["updatedAt"] = meta.get("sourceAt") or now
             (out / f'{meta["chainId"]}.json').write_text(
                 json.dumps({"v": FEED_VERSION, "chainId": meta["chainId"], "storeId": meta["storeId"],
-                            "updatedAt": now, "fields": ["code", "name", "price", "qty", "unit", "maker", "weighted"],
+                            "updatedAt": meta["updatedAt"], "fields": ["code", "name", "price", "qty", "unit", "maker", "weighted"],
                             "items": items,
                             "promoFields": ["id", "desc", "start", "end", "type", "minQty", "maxQty", "value", "minBasket", "club", "codes"],
                             "promos": promos or []}, ensure_ascii=False, separators=(",", ":")),

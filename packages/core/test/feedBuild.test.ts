@@ -123,3 +123,11 @@ test("Hazi Hinam promotions: <PromotionItem> blocks and reward types 10/11 as N-
   assert.equal(promos.length, 2);
   assert.deepEqual(promos.map((p) => [p[0], p[4], p[5], p[7]]), [["1", "p", 2, 32], ["2", "p", 24, 60.5]]);
 });
+
+test("a promotion with a fractional MinQty (Victory weight deals) is skipped", () => {
+  const xml = `<Root><Promotions><Promotion><PromotionID>9</PromotionID><PromotionDescription>עגבניות 0.25 ק"ג</PromotionDescription>
+    <PromotionStartDateTime>2026-12-01T00:00</PromotionStartDateTime><PromotionEndDateTime>2026-12-31T23:59</PromotionEndDateTime>
+    <RewardType>1</RewardType><MinQty>0.25</MinQty><DiscountedPrice>2.00</DiscountedPrice>
+    <PromotionItems><Item><ItemCode>100</ItemCode></Item></PromotionItems></Promotion></Promotions></Root>`;
+  assert.equal(compactPromosXml(xml, new Map([["100", 9.9]]), "2026-12-13").length, 0);
+});

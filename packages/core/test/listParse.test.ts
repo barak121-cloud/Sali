@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { parseList, candidatesFor, localResolve, fromBot, botPayload } from "../src/listParse.ts";
+import { parseList, candidatesFor, localResolve, fromBot, botPayload, scrubLine } from "../src/listParse.ts";
 import { buildCatalog } from "../src/catalog.ts";
 import type { FeedItem, StoreFeed, BasketItem } from "../src/models.ts";
 
@@ -50,4 +50,17 @@ test("the bot payload holds list lines, candidate types and basket names only", 
   const p = JSON.stringify(botPayload(candidatesFor(cat, parseList("חלב"), []), []));
   assert.ok(!/address|phone|email|כתובת|טלפון/.test(p));
   assert.ok(p.includes("חלב 3% · 1 ליטר"));
+});
+
+test("number words count at the end of a line too", () => {
+  const r = parseList("במבה שלושה\nשתיים חלב\nקוטג' x3\n- פסטה\n\n");
+  assert.deepEqual(r.map((l) => [l.query, l.qty]), [["במבה", 3], ["חלב", 2], ["קוטג'", 3], ["פסטה", 1]]);
+});
+
+test("rule 5: phone, email, long numbers and street lines never reach the bot", () => {
+  const lines = parseList("חלב 3%\nלהתקשר 054-1234567\nbarak@example.com\nרחוב הרצל 12 דירה 4\nכרטיס 4580 1234 5678 9012\nבמבה");
+  const payload = JSON.stringify(botPayload(lines.map((line) => ({ line, types: [] })), []));
+  for (const leak of ["054", "1234567", "example.com", "barak@", "הרצל 12", "4580", "9012"]) assert.ok(!payload.includes(leak), leak);
+  assert.ok(payload.includes("חלב 3%") && payload.includes("במבה"));
+  assert.equal(scrubLine("חלב 3% 1.5 ליטר"), "חלב 3% 1.5 ליטר");
 });

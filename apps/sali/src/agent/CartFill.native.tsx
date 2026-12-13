@@ -20,7 +20,7 @@ type ItemStatus = "pending" | "added" | "already" | "missing" | "out" | "error" 
 interface Candidate { productCode: string; name: string; price: number | null; sellingMethod: string }
 type Phase = "loading" | "login" | "ready" | "filling" | "confirm-replace" | "review" | "checking" | "done" | "stopped";
 
-export default function CartFill({ chainId }: { chainId: string }) {
+export default function CartFill({ chainId, splitPart = false }: { chainId: string; splitPart?: boolean }) {
   const c = useColors();
   const insets = useSafeAreaInsets();
   const { basket, quote } = useApp();
@@ -36,16 +36,19 @@ export default function CartFill({ chainId }: { chainId: string }) {
   const [notice, setNotice] = useState<string | null>(null);
 
   const storeQuote = quote?.stores.find((s) => s.chainId === chainId);
+  // In a split, this store fills only its own part of the basket.
+  const partIds = splitPart ? quote?.split?.parts.find((p) => p.chainId === chainId)?.itemIds : undefined;
   const items = useMemo(
     () =>
       basket
+        .filter((b) => !splitPart || (partIds ?? []).includes(b.id))
         .map((b) => {
           // "No brand preference" items fill with the product the quote chose in this store.
           const chosen = storeQuote?.lines.find((l) => l.itemId === b.id)?.match;
           return { id: b.id, code: chosen?.code ?? b.code, qty: b.qty, name: chosen?.name ?? b.name, codeChain: chosen ? (isSharedBarcode(chosen.code) ? undefined : chainId) : b.codeChain };
         })
         .filter((b) => b.qty > 0 && b.code && (isSharedBarcode(b.code) || b.codeChain === chainId)),
-    [basket, chainId, storeQuote],
+    [basket, chainId, storeQuote, splitPart, partIds],
   );
   const expectedFor = (id: string) => storeQuote?.lines.find((l) => l.itemId === id && !l.missing)?.amount ?? 0;
 
@@ -95,7 +98,18 @@ export default function CartFill({ chainId }: { chainId: string }) {
     }
   };
 
+  const running = useRef(false);
   async function startFill(allowReplace = false) {
+    if (running.current) return; // a second tap must never start a parallel fill
+    running.current = true;
+    try {
+      await runFill(allowReplace);
+    } finally {
+      running.current = false;
+    }
+  }
+
+  async function runFill(allowReplace: boolean) {
     started.current = started.current || Date.now();
     setPhase("filling");
     setStatus(Object.fromEntries(items.map((i) => [i.id, "pending" as ItemStatus])));
@@ -290,8 +304,10 @@ export default function CartFill({ chainId }: { chainId: string }) {
           onShouldStartLoadWithRequest={(req: { url: string; isTopFrame?: boolean }) => {
             if (!req.url.startsWith("http")) return false;
             const g = guard({ chainId, kind: "navigate", url: req.url });
-            if (!g.allowed && req.isTopFrame) add(`ניווט נחסם (${g.reason})`);
-            return g.allowed || !req.isTopFrame;
+            if (!g.allowed && req.isTopFrame !== false) add(`ניווט נחסם (${g.reason})`);
+            // Sub-frames (ads, payment widgets) may load; anything top-level must be on the chain's allowlist.
+            // isTopFrame can be undefined on some Android versions: treat that as top-level.
+            return g.allowed || req.isTopFrame === false;
           }}
         />
       </View>

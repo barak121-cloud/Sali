@@ -99,3 +99,79 @@ test("shufersal maps barcodes to the site's short SKU and adds with the live req
   assert.ok(upd!.body!.includes("quantity=2") && upd!.body!.includes("CSRFToken=tok"));
   assert.equal(posted.find((m) => m.type === "item" && m.itemId === "a").price, 4.9, "reports the price a non-member pays");
 });
+
+// ---- Rami Levy: the site keeps the whole cart in one sync, so every path that writes it is tested.
+function rlSandbox(opts: { cart: any[] | null; status?: number; catalog?: any[] }) {
+  const calls: { url: string; body?: any }[] = [];
+  const { ctx, win, posted } = sandbox(async (url, o) => {
+    calls.push({ url, body: o?.body ? JSON.parse(o.body) : undefined });
+    const status = opts.status ?? 200;
+    const json = url.includes("/api/catalog")
+      ? { data: opts.catalog ?? [] }
+      : { items: Object.entries(calls.at(-1)!.body.items).map(([id, q]) => ({ id: Number(id), quantity: Number(q), name: "x" })), price: 99.5 };
+    return { ok: status < 400, status, headers: { get: () => "application/json" }, json: async () => json, text: async () => JSON.stringify(json) };
+  });
+  win.__saliRl = { auth: "Bearer t", ecom: "e", store: "331", supplyAt: "2026-12-15T00:00:00Z", cart: opts.cart, seen: 1 };
+  vm.runInContext(adapterFor("rami-levy")!, ctx);
+  const run = async (op: string, args: any) => {
+    const id = Math.floor(Math.random() * 1e9);
+    ctx.window.__sali.cmd({ id, op, args });
+    for (let i = 0; i < 200 && !posted.some((m) => m.id === id && (m.type === "result" || m.type === "error")); i++) await new Promise((r) => setImmediate(r));
+    return { done: posted.find((m) => m.id === id && (m.type === "result" || m.type === "error")), items: posted.filter((m) => m.id === id && m.type === "item") };
+  };
+  return { calls, run };
+}
+const bamba = { id: 292, barcode: 7290000066318, name: "במבה חטיף בוטנים אסם 80 גרם", price: { price: 4.4 }, prop: { status: 1 } };
+
+test("rami levy: unknown cart → asks before replacing, sends no cart write", async () => {
+  const { calls, run } = rlSandbox({ cart: null, catalog: [bamba] });
+  const r = await run("fill", { items: [{ id: "a", code: "7290000066318", qty: 2, name: "במבה חטיף בוטנים אסם 80 גרם" }] });
+  assert.equal(r.done.result.needsConfirm, "replace-cart");
+  assert.ok(!calls.some((c) => c.url.includes("/api/v2/cart")));
+});
+
+test("rami levy: existing lines stay exactly as they were in the sync", async () => {
+  const cart = [{ id: "100", q: 0.75, n: "עגבניה" }, { id: "292", q: 5, n: "במבה" }];
+  const { calls, run } = rlSandbox({ cart, catalog: [bamba] });
+  const r = await run("fill", { items: [{ id: "a", code: "7290000066318", qty: 2, name: "במבה חטיף בוטנים אסם 80 גרם" }] });
+  assert.equal(r.items[0].status, "already"); // 5 already in the cart ≥ 2: never lowered
+  assert.ok(!calls.some((c) => c.url.includes("/api/v2/cart")), "nothing to add → no cart write");
+  const cart2 = [{ id: "100", q: 0.75, n: "עגבניה" }];
+  const t = rlSandbox({ cart: cart2, catalog: [bamba] });
+  await t.run("fill", { items: [{ id: "a", code: "7290000066318", qty: 2, name: "במבה חטיף בוטנים אסם 80 גרם" }] });
+  const sync = t.calls.find((c) => c.url.includes("/api/v2/cart"))!;
+  assert.deepEqual(sync.body.items, { "100": "0.75", "292": "2.00" });
+});
+
+test("rami levy: catalog search uses the name, the match is by barcode; a name-only match is not added", async () => {
+  const { calls, run } = rlSandbox({ cart: [], catalog: [{ ...bamba, barcode: 7290000099999 }] });
+  const r = await run("fill", { items: [{ id: "a", code: "7290000066318", qty: 1, name: "במבה חטיף בוטנים אסם 80 גרם" }] });
+  const search = calls.find((c) => c.url.includes("/api/catalog"))!;
+  assert.ok(!/^\d+$/.test(search.body.q), "never searches by the barcode alone");
+  assert.equal(search.body.size, 100);
+  assert.equal(r.items[0].status, "missing");
+  assert.match(r.items[0].detail, /לפי שם/);
+  assert.ok(!calls.some((c) => c.url.includes("/api/v2/cart")));
+});
+
+test("rami levy: addOne with an unknown cart refuses; readCart never writes", async () => {
+  const a = rlSandbox({ cart: null });
+  const r = await a.run("addOne", { productCode: "292", qty: 1 });
+  assert.equal(r.done.type, "error");
+  assert.match(r.done.error, /cart-unknown/);
+  assert.equal(a.calls.length, 0);
+  const b = rlSandbox({ cart: [{ id: "100", q: 1, n: "x" }] });
+  await b.run("readCart", {});
+  assert.equal(b.calls.length, 0);
+});
+
+test("rami levy: a refusal (403) stops the run with no further requests", async () => {
+  const { calls, run } = rlSandbox({ cart: [], status: 403, catalog: [bamba] });
+  const r = await run("fill", { items: [
+    { id: "a", code: "7290000066318", qty: 1, name: "במבה חטיף בוטנים אסם 80 גרם" },
+    { id: "b", code: "7290000066141", qty: 1, name: "ביסלי גריל אסם 70 גרם" },
+  ] });
+  assert.equal(r.done.type, "error");
+  assert.match(r.done.error, /refused/);
+  assert.equal(calls.length, 1);
+});

@@ -112,7 +112,7 @@ class ChainReport:
     sample: list[dict] = field(default_factory=list)
 
 
-async def download(chain: str, folder: Path, file_type: str, store_id: int | None = None) -> list[Path]:
+async def download(chain: str, folder: Path, file_type: str, store_id: int | None = None, limit: int = 1) -> list[Path]:
     from il_supermarket_scarper import ScraperFactory
     from il_supermarket_scarper.utils.file_output import DiskFileOutput
 
@@ -128,7 +128,7 @@ async def download(chain: str, folder: Path, file_type: str, store_id: int | Non
     handler = _Collect()
     lib_logger = logging.getLogger("Logger")
     lib_logger.addHandler(handler)
-    kwargs = {"limit": 1, "files_types": [file_type]}
+    kwargs = {"limit": limit, "files_types": [file_type]}
     if store_id:
         kwargs["store_id"] = store_id
     try:
