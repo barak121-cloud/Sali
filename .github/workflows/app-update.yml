@@ -1,0 +1,51 @@
+name: app-update
+
+# Ships JavaScript changes to the installed Android app over the air (EAS Update,
+# channel "production"), so most changes need no new APK. Native changes need a
+# new APK: bump "version" in apps/sali/app.json and run android-apk.
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - "apps/sali/src/**"
+      - "packages/core/src/**"
+      - "packages/site-scripts/**"
+
+concurrency:
+  group: app-update
+  cancel-in-progress: true
+
+jobs:
+  update:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      HAS_TOKEN: ${{ secrets.EXPO_TOKEN != '' }}
+    steps:
+      - name: Waiting for EXPO_TOKEN
+        if: env.HAS_TOKEN != 'true'
+        run: echo "::notice::No EXPO_TOKEN, skipping." && exit 0
+      - uses: actions/checkout@v4
+        if: env.HAS_TOKEN == 'true'
+      - uses: actions/setup-node@v4
+        if: env.HAS_TOKEN == 'true'
+        with:
+          node-version: "22"
+          cache: npm
+      - if: env.HAS_TOKEN == 'true'
+        run: npm ci && npm test
+      - uses: expo/expo-github-action@v8
+        if: env.HAS_TOKEN == 'true'
+        with:
+          eas-version: latest
+          token: ${{ secrets.EXPO_TOKEN }}
+      - name: Publish update
+        if: env.HAS_TOKEN == 'true'
+        working-directory: apps/sali
+        env:
+          MSG: ${{ github.event.head_commit.message || 'manual update' }}
+        run: |
+          eas init --non-interactive --force
+          node scripts/configure-updates.js
+          eas update --channel production --platform android --message "${MSG:0:120}" --non-interactive

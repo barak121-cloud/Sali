@@ -3,6 +3,7 @@ import { Platform, ScrollView, TextInput, View } from "react-native";
 import { router } from "expo-router";
 import { chainNames, config, formatAge, hoursOld } from "@sali/core";
 import { useApp } from "@/state/AppState";
+import { checkAndApplyUpdate, updatesInfo } from "@/updates";
 import { Banner, Card, SectionTitle, Separator, T, TextButton } from "@/components/ui";
 import { space, type, useColors, webNoOutline } from "@/theme";
 
@@ -35,6 +36,7 @@ function MoneyField({ label, value, onCommit }: { label: string; value: number; 
 export default function SettingsScreen() {
   const c = useColors();
   const { settings, setTerms, feedIndex, feedStatus, feedError, refreshFeeds } = useApp();
+  const [updateMsg, setUpdateMsg] = useState<string>();
 
   return (
     <ScrollView contentContainerStyle={{ paddingBottom: 60 }}>
@@ -98,9 +100,19 @@ export default function SettingsScreen() {
           </View>
         </>
       )}
-      <T variant="footnote" color={c.textSecondary} style={{ margin: space.l }}>
-        סלי 0.1
-      </T>
+      <SectionTitle>גרסה</SectionTitle>
+      <View style={{ marginHorizontal: space.l }}>
+        <T variant="subheadline" color={c.textSecondary}>
+          סלי 0.1 · {updatesInfo()}
+        </T>
+        <TextButton
+          title={updateMsg ?? "בדיקת עדכון"}
+          onPress={() => {
+            setUpdateMsg("בודק…");
+            checkAndApplyUpdate().then(setUpdateMsg, (e) => setUpdateMsg(`שגיאה: ${e instanceof Error ? e.message : e}`));
+          }}
+        />
+      </View>
     </ScrollView>
   );
 }
