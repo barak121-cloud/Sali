@@ -6,7 +6,7 @@
 |---|---|---|
 | `ANTHROPIC_API_KEY` | ב-Cloudflare, כסוד של ה-Worker `sali` | עכשיו (שרת הביניים) |
 | `DEVICE_TOKENS` | ב-Cloudflare, כסוד של ה-Worker `sali` | בשלב M6 (הבוט). עד אז השרת דוחה כל בקשה, וזה מכוון |
-| `EXPO_TOKEN` | ב-GitHub Secrets של הריפו | בשלב M4 (בניית האפליקציה לאנדרואיד) |
+| `EXPO_TOKEN` | ב-GitHub Secrets של הריפו | עכשיו (בניית ה-APK לאנדרואיד) |
 
 ## איך שרת הביניים עולה לאוויר
 
@@ -26,9 +26,21 @@ Cloudflare מחובר לריפו (Workers Builds). כל דחיפה ל-main בו�
 
 אחרי זה, בדיקת התקינות מחזירה `"keyConfigured": true`.
 
-## 2. Expo (רק בשלב M4)
+## 2. Expo (בניית ה-APK)
 
-expo.dev ← Account settings ← Access tokens ← Create token. מוסיפים ב-GitHub: Settings ← Secrets and variables ← Actions ← New repository secret, בשם `EXPO_TOKEN`.
+1. expo.dev ← Account settings ← Access tokens ← Create token. שם: `sali-github`.
+2. ב-GitHub: Settings ← Secrets and variables ← Actions ← New repository secret, בשם `EXPO_TOKEN`.
+3. Actions ← android-apk ← Run workflow. הבנייה לוקחת 10 עד 20 דקות. קישור ההורדה מופיע בסיכום הריצה ובענף `builds`.
+
+## כתובות
+
+| מה | כתובת |
+|---|---|
+| האפליקציה לאייפון (Safari ← שיתוף ← הוספה למסך הבית) | https://sali-app.barak121.workers.dev |
+| קובץ המחירים | https://sali-feed.barak121.workers.dev/index.json |
+| שרת הביניים ל-AI | https://sali.barak121.workers.dev/health |
+
+שלושתם נבנים אוטומטית ב-Cloudflare Workers Builds: `sali-app` ו-`sali` מכל דחיפה ל-main, ו-`sali-feed` מכל עדכון של הענף `feed`. מצב שלושתם נכתב לענף `status` (workflow `smoke`).
 
 ## הגנה
 
