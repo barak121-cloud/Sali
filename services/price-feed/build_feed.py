@@ -33,9 +33,10 @@ STORES = {
     "shufersal": ("SHUFERSAL", "שופרסל", "413"),
 }
 # Other store ids to try, in order, when a store's newest PriceFull is older than MAX_SOURCE_DAYS.
-# Rami Levy 039 ("מרלוג אינטרנט") stopped publishing after 2026-10-12; the site's own catalog
-# answers guests with store 331.
-FALLBACK_STORES = {"rami-levy": ["331"]}
+# Rami Levy 039 ("מרלוג אינטרנט", its only online-type store) stopped publishing after 2026-10-12;
+# 042 is the Lod store (the user's city). Whether its prices equal the site's for the user's
+# address is test P3 (needs the user's login).
+FALLBACK_STORES = {"rami-levy": ["042"]}
 MAX_SOURCE_DAYS = 3
 STEP_TIMEOUT = 600
 FEED_VERSION = 1
