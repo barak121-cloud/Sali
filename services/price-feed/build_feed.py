@@ -15,12 +15,13 @@ Usage: python build_feed.py --out out/public
 from __future__ import annotations
 
 import argparse
+import re
 import asyncio
 import json
 import sys
 import tempfile
 import time
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 from spike_reachability import _local, _read_xml, download, parse_items, parse_stores
@@ -75,15 +76,48 @@ def parse_promos(path: Path) -> list[dict]:
 
 
 def _date(f: dict, which: str) -> str | None:
-    """ISO 'YYYY-MM-DDTHH:MM' from either RL style (date + hour) or Shufersal style (datetime)."""
+    """ISO 'YYYY-MM-DDTHH:MM' from either RL style (date + hour) or Shufersal style (datetime).
+    An end time in the small hours (Shufersal writes 02:59) closes the previous day."""
     dt = f.get(f"promotion{which}datetime")
     if dt:
-        return dt[:16]
+        dt = dt[:16]
+        if which == "end" and "T00:00" <= dt[10:] <= "T05:59":
+            prev = datetime.fromisoformat(dt[:10]) - timedelta(days=1)
+            return prev.strftime("%Y-%m-%d") + "T23:59"
+        return dt
     d = f.get(f"promotion{which}date")
     if not d:
         return None
     h = (f.get(f"promotion{which}hour") or ("00:00" if which == "start" else "23:59"))[:5]
     return f"{d[:10]}T{h}"
+
+
+PRICE_IN_DESC = re.compile(r"ב\s*-?\s*(\d+(?:\.\d+)?)")
+
+
+def _set_price(dp: float, q: float, lead: dict, full: float) -> float | None:
+    """Price of minQty units together. Chains write either that total (Rami Levy: "2 ב-15",
+    DiscountedPrice 15) or a per-unit price. Evidence in order: the price in the description,
+    the per-unit field, then which reading gives a plausible discount (5%-70%)."""
+    plausible = lambda v: 0.05 <= 1 - v / full <= 0.70  # noqa: E731
+    if q <= 1:
+        return dp if plausible(dp) else None
+    desc_prices = [float(m) for m in PRICE_IN_DESC.findall(lead.get("promotiondescription") or "")]
+    if any(abs(x - dp) < 0.011 for x in desc_prices) and plausible(dp):
+        return dp
+    try:
+        per = float(lead.get("discountedpricepermida") or 0)
+    except ValueError:
+        per = 0.0
+    if per > 0 and abs(per * q - dp) < 0.02 and plausible(dp):
+        return dp
+    if per > 0 and abs(per - dp) < 0.011 and plausible(round(dp * q, 2)):
+        return round(dp * q, 2)
+    if plausible(dp):
+        return dp
+    if plausible(round(dp * q, 2)):
+        return round(dp * q, 2)
+    return None
 
 
 def compact_promos(raw: list[dict], prices: dict[str, float], today: str) -> list[list]:
@@ -130,12 +164,9 @@ def compact_promos(raw: list[dict], prices: dict[str, float], today: str) -> lis
             if dp <= 0:
                 continue
             full = ref * q
-            # Chains differ: the price of minQty units together (Rami Levy) or a per-unit price.
-            # Keep the reading that gives a plausible discount (5%-70%); if both fit, the smaller one.
-            options = [v for v in (dp, round(dp * q, 2)) if 0.05 <= 1 - v / full <= 0.70]
-            if not options:
+            value = _set_price(dp, q, lead, full)
+            if value is None:
                 continue
-            value = max(options)
             kind = "p"
         elif reward == "2":
             try:

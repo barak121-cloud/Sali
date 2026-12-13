@@ -81,3 +81,14 @@ def test_shufersal_terms_per_item_and_percent():
     assert [p[0] for p in out] == ["s1", "s2"]
     assert out[0][4:9] == ["p", 3.0, 0.0, 15.0, 100.0] and out[0][2] == "2026-12-01T00:00"
     assert out[1][4] == "%" and out[1][7] == 25.0
+
+
+def test_set_price_reading_and_shufersal_end_of_day():
+    prices = {"1": 21.9}
+    rl = _rl("x", "צלחות פרל 2 יח' ב-19.90 ש\"ח", "2", "19.9", ["1"], discountedpricepermida="9.95")
+    assert compact_promos([rl], prices, "2026-12-13")[0][7] == 19.9  # total for 2, not 39.8
+    sh = {"fields": {"promotionid": "s", "promotiondescription": "x", "promotionstartdatetime": "2026-12-01T00:00:00.000",
+                     "promotionenddatetime": "2026-12-14T02:59:00.000", "additionaliscoupon": "0"},
+          "items": [{"itemcode": "1", "rewardtype": "1", "minqty": "1", "discountedprice": "15"}], "clubs": ["0 - כלל הלקוחות"]}
+    out = compact_promos([sh], prices, "2026-12-13")
+    assert out[0][3] == "2026-12-13T23:59"
