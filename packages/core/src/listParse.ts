@@ -21,7 +21,7 @@ export function parseList(text: string): ListLine[] {
   const parts = text
     .split(/\r?\n|[,;،]|(?:\s+-\s+)/)
     .map((s) => s.replace(/^\s*(?:[-*•·▪◦○●✓✔☐☑]+|\d+[.)]\s+|\(\d+\))\s*/, "").trim())
-    .filter((s) => s.length > 1 && /\p{L}/u.test(s));
+    .filter((s) => s.length > 1 && /[A-Za-z\u05D0-\u05EA]/.test(s));
   const out: ListLine[] = [];
   for (const raw of parts) {
     let s = raw;

@@ -2,7 +2,7 @@ import React, { createContext, useCallback, useContext, useEffect, useMemo, useR
 import {
   KEYS,
   FEED_BASE_URL,
-  buildCatalog,
+  buildCatalogAsync,
   buildSearchIndex,
   chainNames,
   defaultChainTerms,
@@ -35,7 +35,7 @@ interface AppState {
   feedIndex: FeedIndex | null;
   feedStatus: FeedStatus;
   feedError?: string;
-  searchIndex: ReturnType<typeof buildSearchIndex>;
+  getSearchIndex: () => ReturnType<typeof buildSearchIndex>;
   quote: QuoteResult | null;
   addFromHit: (hit: SearchHit) => void;
   /** Product types for search and "no brand preference" (built after prices load). */
@@ -269,14 +269,37 @@ export function AppStateProvider({ children }: { children: React.ReactNode }) {
     }
   }, [collecting, refreshFeeds]);
 
-  const searchIndex = useMemo(() => buildSearchIndex(feeds), [feeds]);
-  const [catalog, setCatalog] = useState<Catalog | null>(null);
-  useEffect(() => {
-    if (!feeds.length) return;
-    // Building types takes a moment on the phone; let the screen render first.
-    const t = setTimeout(() => setCatalog(buildCatalog(feeds)), 30);
-    return () => clearTimeout(t);
+  // Barcode search index: built on first use only, not at startup.
+  const searchCache = useRef<{ feeds: StoreFeed[]; index: ReturnType<typeof buildSearchIndex> } | null>(null);
+  const getSearchIndex = useCallback(() => {
+    if (searchCache.current?.feeds !== feeds) searchCache.current = { feeds, index: buildSearchIndex(feeds) };
+    return searchCache.current.index;
   }, [feeds]);
+
+  // Product types: built in small steps so the screen never freezes, and only when the
+  // feeds really changed (same chains and update times = same catalog).
+  const [catalog, setCatalog] = useState<Catalog | null>(null);
+  const feedKey = feeds.map((f) => `${f.chainId}@${f.updatedAt}`).sort().join("|");
+  const builtKey = useRef("");
+  useEffect(() => {
+    if (!feeds.length || builtKey.current === feedKey) return;
+    let cancelled = false;
+    const pause = () => new Promise<void>((r) => setTimeout(r, 4));
+    void buildCatalogAsync(feeds, async () => {
+      if (cancelled) throw new Error("cancelled");
+      await pause();
+    })
+      .then((cat) => {
+        if (cancelled) return;
+        builtKey.current = feedKey;
+        setCatalog(cat);
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [feedKey]);
 
   const addProduct = useCallback(
     (p: Pick<CatalogProduct, "code" | "codeChain" | "name" | "maker">, qty = 1) => {
@@ -329,7 +352,7 @@ export function AppStateProvider({ children }: { children: React.ReactNode }) {
   }, [basket, feeds, settings, deliveryDay, catalog]);
 
   const value: AppState = {
-    ready, basket, settings, feeds, feedIndex, feedStatus, feedError, searchIndex, quote,
+    ready, basket, settings, feeds, feedIndex, feedStatus, feedError, getSearchIndex, quote,
     addFromHit, catalog, addProduct, addType, setItemQty: setQty, setQty, removeItem, setTerms, setClub, setDeliveryOffset, deliveryDay, refreshFeeds,
     collectNow, collecting, collectLog, collectResults, uploadCode, setUploadCode,
   };

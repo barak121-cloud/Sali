@@ -74,7 +74,7 @@ export function sizeLabel(s: Size | null): string {
 
 /** Pack size from the product name, when the file does not give a useful one. */
 export function nameSize(name: string): Size | null {
-  const t = normalize(name.replace(/(\p{L})(\d)/gu, "$1 $2").replace(/(\d)(\p{L})/gu, "$1 $2"));
+  const t = normalize(name.replace(/([A-Za-zÀ-ɏא-ת])(\d)/g, "$1 $2").replace(/(\d)([A-Za-zÀ-ɏא-ת])/g, "$1 $2"));
   const m = t.match(/(\d+(?:\.\d+)?)\s*(יחידות|יח|י|ליטר|לי|ל|מל|גרם|גר|ג|קג|קילו)(?=\s|$)/);
   if (!m) return null;
   const v = Number(m[1]);
@@ -105,7 +105,7 @@ export function brandTokens(feeds: StoreFeed[]): Set<string> {
 
 /** Split glued numbers and words ("מועשר3%" -> "מועשר 3%", "1לי" -> "1 לי"). */
 function typeTokens(name: string): string[] {
-  return normalize(name.replace(/(\p{L})(\d)/gu, "$1 $2").replace(/(\d%?)(\p{L})/gu, "$1 $2")).split(" ").filter(Boolean);
+  return normalize(name.replace(/([A-Za-zÀ-ɏא-ת])(\d)/g, "$1 $2").replace(/(\d%?)([A-Za-zÀ-ɏא-ת])/g, "$1 $2")).split(" ").filter(Boolean);
 }
 
 export function typeOf(item: FeedItem, brands: Set<string>): TypeInfo {
@@ -161,7 +161,14 @@ export interface Catalog {
   productSig: Map<string, string>;
 }
 
-export function buildCatalog(feeds: StoreFeed[]): Catalog {
+const byText = (a: string, b: string) => (a < b ? -1 : a > b ? 1 : 0);
+
+/**
+ * The catalog is built in steps: the generator yields every few hundred products so the
+ * app can build it without freezing the screen (Hermes has no JIT; ~31k products).
+ */
+export function* catalogSteps(feeds: StoreFeed[], every = 400): Generator<void, Catalog, void> {
+  let n = 0;
   const brands = brandTokens(feeds);
   const types = new Map<string, CatalogType>();
   const byStore = new Map<string, Map<string, FeedItem[]>>();
@@ -171,6 +178,7 @@ export function buildCatalog(feeds: StoreFeed[]): Catalog {
     const storeMap = new Map<string, FeedItem[]>();
     byStore.set(f.chainId, storeMap);
     for (const it of f.items.values()) {
+      if (++n % every === 0) yield;
       const shared = isSharedBarcode(it.code);
       const key = shared ? it.code : `${f.chainId}:${it.code}`;
       let p = productIndex.get(key);
@@ -200,10 +208,30 @@ export function buildCatalog(feeds: StoreFeed[]): Catalog {
   }
   const text = new Map<string, string>();
   for (const ty of types.values()) {
+    if (++n % every === 0) yield;
     text.set(ty.sig, normalize(`${ty.label} ${ty.products.map((p) => `${p.name} ${p.maker}`).join(" ")}`));
-    ty.products.sort((a, b) => (a.maker || a.name).localeCompare(b.maker || b.name, "he") || a.name.localeCompare(b.name, "he"));
+    // Plain comparison: Hebrew letters are in alphabet order in Unicode, and Intl collation is slow on the phone.
+    ty.products.sort((a, b) => byText(a.maker || a.name, b.maker || b.name) || byText(a.name, b.name));
   }
   return { types, byStore, text, productSig };
+}
+
+export function buildCatalog(feeds: StoreFeed[]): Catalog {
+  const it = catalogSteps(feeds);
+  for (;;) {
+    const r = it.next();
+    if (r.done) return r.value;
+  }
+}
+
+/** Builds the catalog without blocking the UI thread for more than a few milliseconds at a time. */
+export async function buildCatalogAsync(feeds: StoreFeed[], pause: () => Promise<void> = () => new Promise((r) => setTimeout(r, 0))): Promise<Catalog> {
+  const it = catalogSteps(feeds);
+  for (;;) {
+    const r = it.next();
+    if (r.done) return r.value;
+    await pause();
+  }
 }
 
 export interface TypeHit {
@@ -230,7 +258,7 @@ export function searchTypes(cat: Catalog, query: string, limit = 60): TypeHit[] 
   hits.sort(
     (a, b) =>
       Number(b.exactHead) - Number(a.exactHead) ||
-      words(a.type.label).localeCompare(words(b.type.label), "he") ||
+      byText(words(a.type.label), words(b.type.label)) ||
       sizeNum(a.type) - sizeNum(b.type),
   );
   return hits.slice(0, limit);

@@ -17,7 +17,7 @@ const priceLine = (prices: Record<string, number>) =>
 export default function AddScreen() {
   const c = useColors();
   const insets = useSafeAreaInsets();
-  const { searchIndex, catalog, addFromHit, addProduct, addType, basket, feeds } = useApp();
+  const { getSearchIndex, catalog, addFromHit, addProduct, addType, basket, feeds } = useApp();
   const [q, setQ] = useState("");
   const deferred = useDeferredValue(q.trim());
   const [open, setOpen] = useState<string | null>(null);
@@ -25,7 +25,7 @@ export default function AddScreen() {
   const isCode = /^\d{5,14}$/.test(deferred);
 
   const types = useMemo(() => (catalog && !isCode && deferred.length > 1 ? searchTypes(catalog, deferred) : []), [catalog, deferred, isCode]);
-  const codeHits = useMemo(() => (isCode ? search(searchIndex, deferred) : []), [searchIndex, deferred, isCode]);
+  const codeHits = useMemo(() => (isCode ? search(getSearchIndex(), deferred) : []), [getSearchIndex, deferred, isCode]);
 
   const done = (key: string) => {
     setFlash(key);

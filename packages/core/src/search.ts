@@ -20,7 +20,7 @@ export function normalize(text: string): string {
     .toLowerCase()
     .replace(/[֑-ׇ]/g, "")
     .replace(/["'״׳`]/g, "")
-    .replace(/[^\p{L}\p{N}%.]+/gu, " ")
+    .replace(/[^0-9A-Za-zÀ-ɏא-ת%.]+/g, " ") // explicit ranges: Unicode property escapes are slow in Hermes
     .replace(/\s+/g, " ")
     .trim();
 }
