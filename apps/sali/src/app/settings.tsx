@@ -35,7 +35,8 @@ function MoneyField({ label, value, onCommit }: { label: string; value: number; 
 
 export default function SettingsScreen() {
   const c = useColors();
-  const { settings, setTerms, setClub, feedIndex, feedStatus, feedError, refreshFeeds } = useApp();
+  const { settings, setTerms, setClub, feedIndex, feedStatus, feedError, refreshFeeds, collectNow, collecting, collectLog, uploadCode, setUploadCode } = useApp();
+  const [codeDraft, setCodeDraft] = useState<string | null>(null);
   const [updateMsg, setUpdateMsg] = useState<string>();
 
   return (
@@ -87,9 +88,42 @@ export default function SettingsScreen() {
       <View style={{ marginHorizontal: space.l, marginTop: space.s, gap: space.s }}>
         {feedStatus === "error" && <Banner tone="critical">לא הצלחנו לטעון: {feedError}</Banner>}
         <TextButton title={feedStatus === "loading" ? "טוען…" : "רענון מחירים"} onPress={() => void refreshFeeds(true)} />
-        <T variant="footnote" color={c.textSecondary}>
-          ויקטורי, קרפור וחצי חינם חוסמות הורדה מחוץ לישראל. הן ייכנסו כשאפליקציית האנדרואיד תוריד את המחירים מהבית.
+      </View>
+
+      <SectionTitle>ויקטורי, קרפור וחצי חינם</SectionTitle>
+      <View style={{ marginHorizontal: space.l, gap: space.s }}>
+        <T variant="subheadline" color={c.textSecondary}>
+          הרשתות האלה חוסמות הורדה מחוץ לישראל. {Platform.OS === "android"
+            ? "הטלפון הזה מוריד את המחירים שלהן מהבית, ועם קוד החיבור הוא משתף אותם גם לאייפון."
+            : "המחירים שלהן מגיעים מאפליקציית האנדרואיד, אחרי שהיא אוספת אותם."}
         </T>
+        {Platform.OS === "android" && (
+          <>
+            <Card>
+              <View style={{ flexDirection: "row", alignItems: "center", minHeight: 44, paddingHorizontal: space.l, gap: space.m }}>
+                <T style={{ flex: 1 }}>קוד חיבור</T>
+                <TextInput
+                  value={codeDraft ?? uploadCode}
+                  onChangeText={setCodeDraft}
+                  onEndEditing={() => { if (codeDraft !== null) setUploadCode(codeDraft); setCodeDraft(null); }}
+                  onBlur={() => { if (codeDraft !== null) setUploadCode(codeDraft); setCodeDraft(null); }}
+                  secureTextEntry
+                  autoCapitalize="none"
+                  autoCorrect={false}
+                  placeholder="לא הוגדר"
+                  placeholderTextColor={c.textSecondary}
+                  style={[type.body, { color: c.tint, width: 150, textAlign: "left", writingDirection: "ltr" }, webNoOutline]}
+                />
+              </View>
+            </Card>
+            <TextButton title={collecting ? "אוסף… (יכול לקחת כמה דקות)" : "איסוף מחירים עכשיו"} onPress={() => void collectNow()} />
+            {collectLog.map((l, i) => (
+              <T key={i} variant="footnote" color={c.textSecondary}>
+                {l}
+              </T>
+            ))}
+          </>
+        )}
       </View>
 
       <SectionTitle>פרטיות</SectionTitle>

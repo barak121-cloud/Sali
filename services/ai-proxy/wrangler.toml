@@ -15,5 +15,15 @@ MAX_TOKENS_CAP = "2048"
 # Set to the web app's address once it exists (M4). Device tokens are the real gate.
 ALLOWED_ORIGIN = "*"
 
-# Secrets (never in this file or in GitHub): ANTHROPIC_API_KEY, DEVICE_TOKENS.
+# Secrets (never in this file or in GitHub): ANTHROPIC_API_KEY, DEVICE_TOKENS, FEED_UPLOAD_CODE.
 # Set them in Cloudflare: Worker sali > Settings > Variables and secrets > Add > Secret.
+
+# Prices collected by the Android phone in Israel (Victory, Carrefour, Hazi Hinam).
+# SQLite-backed Durable Object: available on the Workers free plan, no dashboard setup.
+[[durable_objects.bindings]]
+name = "FEEDS"
+class_name = "FeedStore"
+
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["FeedStore"]

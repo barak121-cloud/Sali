@@ -15,7 +15,23 @@ export interface Env {
   ALLOWED_MODELS?: string; // var, comma-separated
   MAX_TOKENS_CAP?: string; // var
   ALLOWED_ORIGIN?: string; // var
+  FEED_UPLOAD_CODE?: string; // secret: the connection code typed once in the Android app
+  FEEDS?: DurableObjectNamespaceLike; // binding: prices collected by the Android phone in Israel
 }
+
+// Minimal shapes so the handler can be tested without the Workers runtime types.
+export interface DurableObjectNamespaceLike {
+  idFromName(name: string): unknown;
+  get(id: unknown): { fetch(req: Request): Promise<Response> };
+}
+interface StorageLike {
+  get<T>(key: string): Promise<T | undefined>;
+  put(key: string, value: unknown): Promise<void>;
+}
+
+/** Chains whose price files block downloads from outside Israel; the Android phone uploads them. */
+export const UPLOAD_CHAINS = ["victory", "carrefour", "hazi-hinam"];
+const MAX_FEED_BYTES = 1_900_000;
 
 const VERSION = "0.1.0";
 const ANTHROPIC_URL = "https://api.anthropic.com/v1/messages";
@@ -44,8 +60,8 @@ function json(status: number, body: unknown, env: Env): Response {
 function cors(env: Env): Record<string, string> {
   return {
     "access-control-allow-origin": env.ALLOWED_ORIGIN || "*",
-    "access-control-allow-headers": "content-type, x-sali-device",
-    "access-control-allow-methods": "POST, GET, OPTIONS",
+    "access-control-allow-headers": "content-type, x-sali-device, x-sali-upload, x-sali-meta",
+    "access-control-allow-methods": "POST, GET, PUT, OPTIONS",
   };
 }
 
@@ -54,8 +70,12 @@ export async function handle(req: Request, env: Env, doFetch: FetchLike = fetch)
 
   if (req.method === "OPTIONS") return new Response(null, { status: 204, headers: cors(env) });
   if (req.method === "GET" && url.pathname === "/health") {
-    return json(200, { ok: true, version: VERSION, keyConfigured: Boolean(env.ANTHROPIC_API_KEY) }, env);
+    return json(200, {
+      ok: true, version: VERSION, keyConfigured: Boolean(env.ANTHROPIC_API_KEY),
+      feedStore: Boolean(env.FEEDS), uploadCodeConfigured: Boolean(env.FEED_UPLOAD_CODE),
+    }, env);
   }
+  if (url.pathname.startsWith("/v1/feed/")) return feedRoute(req, url, env);
   if (!(req.method === "POST" && url.pathname === "/v1/messages")) return json(404, { error: "not_found" }, env);
 
   const token = req.headers.get("x-sali-device") ?? "";
@@ -95,6 +115,73 @@ export async function handle(req: Request, env: Env, doFetch: FetchLike = fetch)
     status: upstream.status,
     headers: { "content-type": upstream.headers.get("content-type") ?? "application/json", ...cors(env) },
   });
+}
+
+/** Public read of uploaded price feeds; upload only with the connection code. */
+async function feedRoute(req: Request, url: URL, env: Env): Promise<Response> {
+  if (!env.FEEDS) return json(503, { error: "feed_store_missing" }, env);
+  if (req.method === "PUT") {
+    if (!env.FEED_UPLOAD_CODE) return json(503, { error: "upload_not_configured" }, env);
+    const code = req.headers.get("x-sali-upload") ?? "";
+    if (!sameSecret(code, env.FEED_UPLOAD_CODE)) return json(401, { error: "bad_code" }, env);
+  } else if (req.method !== "GET") return json(405, { error: "method" }, env);
+  const stub = env.FEEDS.get(env.FEEDS.idFromName("feeds"));
+  const res = await stub.fetch(req);
+  const headers = new Headers(res.headers);
+  for (const [k, v] of Object.entries(cors(env))) headers.set(k, v);
+  return new Response(res.body, { status: res.status, headers });
+}
+
+/** Durable Object (SQLite storage, free plan) holding one gzipped compact feed per chain. */
+export class FeedStore {
+  private ctx: { storage: StorageLike };
+  constructor(ctx: { storage: StorageLike }) {
+    this.ctx = ctx;
+  }
+
+  async fetch(req: Request): Promise<Response> {
+    const url = new URL(req.url);
+    const st = this.ctx.storage;
+    if (req.method === "GET" && url.pathname === "/v1/feed/index.json") {
+      const stores = (await st.get<object[]>("index")) ?? [];
+      return new Response(JSON.stringify({ v: 1, stores }), { headers: { "content-type": "application/json", "cache-control": "public, max-age=300" } });
+    }
+    const m = url.pathname.match(/^\/v1\/feed\/([a-z-]+)\.json$/);
+    if (!m || !UPLOAD_CHAINS.includes(m[1])) return new Response('{"error":"not_found"}', { status: 404 });
+    const chain = m[1];
+    if (req.method === "GET") {
+      const body = await st.get<ArrayBuffer>(`feed:${chain}`);
+      if (!body) return new Response('{"error":"not_found"}', { status: 404 });
+      return new Response(body, { headers: { "content-type": "application/json", "content-encoding": "gzip", "cache-control": "public, max-age=300" } });
+    }
+    // PUT (already authorised by the Worker): gzipped compact feed + small metadata header.
+    const buf = await req.arrayBuffer();
+    const u8 = new Uint8Array(buf);
+    if (buf.byteLength > MAX_FEED_BYTES) return new Response('{"error":"too_large"}', { status: 413 });
+    if (u8[0] !== 0x1f || u8[1] !== 0x8b) return new Response('{"error":"not_gzip"}', { status: 400 });
+    let meta: Record<string, unknown> = {};
+    try {
+      meta = JSON.parse(decodeURIComponent(req.headers.get("x-sali-meta") ?? "%7B%7D"));
+    } catch {
+      /* metadata is optional */
+    }
+    const entry = {
+      chainId: chain,
+      chain: String(meta.chain ?? chain).slice(0, 30),
+      storeId: String(meta.storeId ?? "").slice(0, 10),
+      storeName: String(meta.storeName ?? "").slice(0, 60),
+      items: Number(meta.items) || 0,
+      promos: Number(meta.promos) || 0,
+      ok: true,
+      updatedAt: new Date().toISOString(),
+      source: "android",
+    };
+    await st.put(`feed:${chain}`, buf);
+    const index = ((await st.get<{ chainId: string }[]>("index")) ?? []).filter((s) => s.chainId !== chain);
+    index.push(entry);
+    await st.put("index", index);
+    return new Response(JSON.stringify({ ok: true, ...entry }), { headers: { "content-type": "application/json" } });
+  }
 }
 
 export default {

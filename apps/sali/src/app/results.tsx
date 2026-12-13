@@ -128,7 +128,8 @@ export default function ResultsScreen() {
                 <View style={{ alignItems: "flex-end" }}>
                   <T ltr>{formatILS(s.total)}</T>
                   <T variant="subheadline" color={c.textSecondary} ltr>
-                    +{formatILS(s.total - w.total)}
+                    {s.total - w.total >= 0 ? "+" : "−"}
+                    {formatILS(Math.abs(s.total - w.total))}
                   </T>
                 </View>
                 <ChevronLeft size={18} color={c.textSecondary} />

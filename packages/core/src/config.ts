@@ -20,11 +20,18 @@ export const defaultChainTerms: Record<string, { deliveryFee: number; minOrder: 
   // Reported delivery fee 35.90 for both chains (Maariv / Walla, 2026). Minimum order: check on the site.
   "rami-levy": { deliveryFee: 35.9, minOrder: 250 },
   shufersal: { deliveryFee: 35.9, minOrder: 250 },
+  // Collected by the Android phone in Israel. Starting values: check on each site.
+  victory: { deliveryFee: 35.9, minOrder: 250 },
+  carrefour: { deliveryFee: 29.9, minOrder: 250 },
+  "hazi-hinam": { deliveryFee: 35.9, minOrder: 250 },
 };
 
 export const chainNames: Record<string, string> = {
   "rami-levy": "רמי לוי",
   shufersal: "שופרסל",
+  victory: "ויקטורי",
+  carrefour: "קרפור",
+  "hazi-hinam": "חצי חינם",
 };
 
 export const chainSites: Record<string, string> = {

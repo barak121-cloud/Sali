@@ -1,0 +1,177 @@
+// Android only: downloads the transparency files of chains that block requests from outside
+// Israel, builds the compact feed on the phone, and (with the connection code) uploads it
+// so the iPhone gets the same prices. Public price data only; nothing personal is sent.
+import { gunzipSync, gzipSync, strToU8 } from "fflate";
+import {
+  bytesToText,
+  compactItemsXml,
+  compactPromosXml,
+  israelDay,
+  onlineStores,
+  parseFileName,
+  parseStoresXml,
+  type FeedIndexStore,
+} from "@sali/core";
+
+export const PROXY_BASE = "https://sali.barak121.workers.dev";
+
+interface Listed {
+  name: string;
+  url: string;
+}
+
+export interface CollectResult extends FeedIndexStore {
+  promos?: number;
+  uploaded?: boolean | string;
+  candidates?: string[];
+}
+
+const UA = { "User-Agent": "Mozilla/5.0 (Linux; Android 14) Sali/0.1", Accept: "*/*" };
+
+async function text(url: string): Promise<string> {
+  const r = await fetch(url, { headers: UA });
+  if (!r.ok) throw new Error(`${new URL(url).hostname} ${r.status}`);
+  return r.text();
+}
+
+async function bytes(url: string): Promise<Uint8Array> {
+  const r = await fetch(url, { headers: UA });
+  if (!r.ok) throw new Error(`download ${r.status}`);
+  const u8 = new Uint8Array(await r.arrayBuffer());
+  return u8[0] === 0x1f && u8[1] === 0x8b ? gunzipSync(u8) : u8;
+}
+
+// --- portals (endpoints as in il-supermarket-scraper) ---------------------------------------
+
+const VICTORY_EDI = ["7290696200003", "7290058103393"];
+
+async function listVictory(): Promise<Listed[]> {
+  const out: Listed[] = [];
+  for (const edi of VICTORY_EDI) {
+    try {
+      const j = JSON.parse(await text(`https://laibcatalog.co.il/webapi/api/getfiles?edi=${edi}`));
+      for (const e of Array.isArray(j) ? j : []) {
+        const name = e.fileName ?? e.filename ?? e.name;
+        if (name) out.push({ name, url: `https://laibcatalog.co.il/webapi/${edi}/${name}` });
+      }
+    } catch {
+      /* try the next sub-chain */
+    }
+  }
+  return out;
+}
+
+async function listCarrefour(): Promise<Listed[]> {
+  const html = await text("https://prices.carrefour.co.il/");
+  const path = html.match(/const path\s*=\s*['"]([^'"]*)['"]/)?.[1] ?? "";
+  const filesJson = html.match(/const files\s*=\s*(\[[\s\S]*?\]);/)?.[1];
+  if (!filesJson) throw new Error("carrefour: file list not found");
+  const files: { name: string }[] = JSON.parse(filesJson);
+  return files.map((f) => ({ name: f.name, url: `https://prices.carrefour.co.il/${path ? path + "/" : ""}${f.name}` }));
+}
+
+async function listHaziHinam(): Promise<Listed[]> {
+  const out: Listed[] = [];
+  for (const d of [israelDay(0), israelDay(-1)]) {
+    for (const t of ["3", "1", "2"]) {
+      for (let p = 1; p <= 6; p++) {
+        let html: string;
+        try {
+          html = await text(`https://shop.hazi-hinam.co.il/Prices?d=${d}&t=${t}&f=null${p > 1 ? `&p=${p}` : ""}`);
+        } catch {
+          break;
+        }
+        const rows = [...html.matchAll(/<tr[^>]*>([\s\S]*?)<\/tr>/gi)].map((m) => [...m[1].matchAll(/<td[^>]*>([\s\S]*?)<\/td>/gi)].map((c) => c[1]));
+        let added = 0;
+        for (const cells of rows) {
+          if (cells.length < 6) continue;
+          const name = cells[2].replace(/<[^>]+>/g, "").trim();
+          const href = cells[5].match(/href=["']([^"']+)["']/)?.[1];
+          if (name && href) {
+            out.push({ name, url: href.startsWith("http") ? href : `https://shop.hazi-hinam.co.il${href.startsWith("/") ? "" : "/"}${href}` });
+            added++;
+          }
+        }
+        if (!added) break;
+      }
+    }
+    if (out.some((f) => /^pricefull/i.test(f.name))) break;
+  }
+  return out;
+}
+
+export const COLLECT_CHAINS: Record<string, { name: string; list: () => Promise<Listed[]> }> = {
+  victory: { name: "ויקטורי", list: listVictory },
+  carrefour: { name: "קרפור", list: listCarrefour },
+  "hazi-hinam": { name: "חצי חינם", list: listHaziHinam },
+};
+
+const sameStore = (a: string | null | undefined, b: string | null | undefined) =>
+  !!a && !!b && String(Number(a)) === String(Number(b));
+
+function latest(files: Listed[], kind: string, storeId?: string): Listed | undefined {
+  return files
+    .map((f) => ({ f, p: parseFileName(f.name) }))
+    .filter((x) => x.p && x.p.kind === kind && (storeId === undefined || sameStore(x.p.storeId, storeId)))
+    .sort((a, b) => (a.p!.stamp < b.p!.stamp ? 1 : -1))[0]?.f;
+}
+
+/** Collect one chain. `log` gets short status lines (no personal data). */
+export async function collectChain(chainId: string, log: (s: string) => void): Promise<{ result: CollectResult; feedJson?: string }> {
+  const def = COLLECT_CHAINS[chainId];
+  const result: CollectResult = { chainId, chain: def.name, storeId: "", ok: false };
+  try {
+    const files = await def.list();
+    log(`${def.name}: ${files.length} קבצים ברשימה`);
+    const storesFile = latest(files, "storesfull") ?? latest(files, "stores");
+    if (!storesFile) throw new Error("no stores file");
+    const stores = parseStoresXml(bytesToText(await bytes(storesFile.url)));
+    const online = onlineStores(stores);
+    result.candidates = online.slice(0, 5).map((s) => `${s.storeid} ${s.storename ?? ""}`.trim());
+    const pick = online.find((s) => latest(files, "pricefull", s.storeid)) ?? online[0];
+    if (!pick) throw new Error(`no online store among ${stores.length}`);
+    result.storeId = pick.storeid;
+    result.storeName = pick.storename;
+    const priceFile = latest(files, "pricefull", pick.storeid);
+    if (!priceFile) throw new Error(`no PriceFull for store ${pick.storeid}`);
+    const items = compactItemsXml(bytesToText(await bytes(priceFile.url)));
+    if (!items.length) throw new Error("PriceFull had no items");
+    const prices = new Map(items.map((i) => [i[0], i[2]] as [string, number]));
+    let promos: ReturnType<typeof compactPromosXml> = [];
+    const promoFile = latest(files, "promofull", pick.storeid);
+    if (promoFile) {
+      try {
+        promos = compactPromosXml(bytesToText(await bytes(promoFile.url)), prices, israelDay(0));
+      } catch (e) {
+        log(`${def.name}: מבצעים לא נקראו (${e instanceof Error ? e.message : e})`);
+      }
+    }
+    const updatedAt = new Date().toISOString();
+    const feed = {
+      v: 1, chainId, storeId: pick.storeid, updatedAt,
+      fields: ["code", "name", "price", "qty", "unit", "maker", "weighted"], items,
+      promoFields: ["id", "desc", "start", "end", "type", "minQty", "maxQty", "value", "minBasket", "club", "codes"], promos,
+    };
+    Object.assign(result, { ok: true, items: items.length, promos: promos.length, updatedAt });
+    log(`${def.name}: ${items.length} מוצרים, ${promos.length} מבצעים (סניף ${pick.storeid})`);
+    return { result, feedJson: JSON.stringify(feed) };
+  } catch (e) {
+    result.error = e instanceof Error ? e.message : String(e);
+    log(`${def.name}: נכשל (${result.error})`);
+    return { result };
+  }
+}
+
+export async function uploadFeed(chainId: string, feedJson: string, result: CollectResult, code: string): Promise<string | true> {
+  const body = gzipSync(strToU8(feedJson), { level: 6 });
+  const meta = encodeURIComponent(JSON.stringify({ chain: result.chain, storeId: result.storeId, storeName: result.storeName, items: result.items, promos: result.promos }));
+  const r = await fetch(`${PROXY_BASE}/v1/feed/${chainId}.json`, {
+    method: "PUT",
+    headers: { "content-type": "application/octet-stream", "x-sali-upload": code, "x-sali-meta": meta },
+    body: body as unknown as BodyInit,
+  });
+  if (r.ok) return true;
+  return r.status === 401 ? "קוד החיבור שגוי" : r.status === 503 ? "קוד החיבור עוד לא הוגדר בשרת" : `שגיאה ${r.status}`;
+}
+
+export const collectorAvailable = true;

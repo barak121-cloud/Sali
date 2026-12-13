@@ -19,6 +19,7 @@ import {
   type StoreFeed,
 } from "@sali/core";
 import { kv, requestPersistence } from "@/storage/kv";
+import { COLLECT_CHAINS, PROXY_BASE, collectChain, uploadFeed, type CollectResult } from "@/collector/collect";
 
 type FeedStatus = "idle" | "loading" | "error";
 
@@ -40,6 +41,13 @@ interface AppState {
   setDeliveryOffset: (days: number) => void;
   deliveryDay: string;
   refreshFeeds: (force?: boolean) => Promise<void>;
+  /** Android: collect Victory, Carrefour and Hazi Hinam on the phone (and upload with the code). */
+  collectNow: () => Promise<void>;
+  collecting: boolean;
+  collectLog: string[];
+  collectResults: CollectResult[];
+  uploadCode: string;
+  setUploadCode: (code: string) => void;
 }
 
 const Ctx = createContext<AppState | null>(null);
@@ -89,6 +97,40 @@ export function AppStateProvider({ children }: { children: React.ReactNode }) {
           await kv.set(KEYS.feed(s.chainId), raw);
         }
         next.push(parseStoreFeed(JSON.parse(raw)));
+      }
+      // Chains collected by the Android phone in Israel, shared through the proxy.
+      try {
+        const pr = await fetch(`${PROXY_BASE}/v1/feed/index.json`, { cache: "no-store" });
+        if (pr.ok) {
+          const pIndex = (await pr.json()) as FeedIndex;
+          const local = await readJson<FeedIndex["stores"]>(kv, "feed.local.index", []);
+          for (const s of pIndex.stores ?? []) {
+            const mine = local.find((l) => l.chainId === s.chainId);
+            const cachedStore = cachedIndex?.stores.find((c) => c.chainId === s.chainId);
+            let raw: string | null = null;
+            if (mine?.updatedAt && s.updatedAt && mine.updatedAt >= s.updatedAt) raw = await kv.get(KEYS.feed(s.chainId));
+            else if (!force && cachedStore?.updatedAt === s.updatedAt) raw = await kv.get(KEYS.feed(s.chainId));
+            if (!raw) {
+              const r = await fetch(`${PROXY_BASE}/v1/feed/${s.chainId}.json`);
+              if (!r.ok) continue;
+              raw = await r.text();
+              await kv.set(KEYS.feed(s.chainId), raw);
+            }
+            next.push(parseStoreFeed(JSON.parse(raw)));
+            index.stores.push(mine && mine.updatedAt && s.updatedAt && mine.updatedAt > s.updatedAt ? mine : s);
+          }
+        }
+      } catch {
+        /* the shared chains are optional */
+      }
+      const localOnly = await readJson<FeedIndex["stores"]>(kv, "feed.local.index", []);
+      for (const l of localOnly) {
+        if (index.stores.some((s) => s.chainId === l.chainId)) continue;
+        const raw = await kv.get(KEYS.feed(l.chainId));
+        if (raw) {
+          next.push(parseStoreFeed(JSON.parse(raw)));
+          index.stores.push(l);
+        }
       }
       await writeJson(kv, KEYS.feedIndex, index);
       await kv.set("feed.checkedAt", String(Date.now()));
@@ -172,6 +214,52 @@ export function AppStateProvider({ children }: { children: React.ReactNode }) {
   const setDeliveryOffset = useCallback((days: number) => saveSettings((prev) => ({ ...prev, deliveryOffset: days })), [saveSettings]);
   const deliveryDay = israelDay(settings.deliveryOffset ?? 1);
 
+  const [collecting, setCollecting] = useState(false);
+  const [collectLog, setCollectLog] = useState<string[]>([]);
+  const [collectResults, setCollectResults] = useState<CollectResult[]>([]);
+  const [uploadCode, setUploadCodeState] = useState("");
+  useEffect(() => {
+    void kv.get("upload.code").then((c) => setUploadCodeState(c ?? ""));
+  }, []);
+  const setUploadCode = useCallback((code: string) => {
+    setUploadCodeState(code);
+    void kv.set("upload.code", code.trim());
+  }, []);
+
+  const collectNow = useCallback(async () => {
+    if (collecting) return;
+    setCollecting(true);
+    setCollectLog([]);
+    const results: CollectResult[] = [];
+    const log = (line: string) => setCollectLog((l) => [...l, line]);
+    const code = ((await kv.get("upload.code")) ?? "").trim();
+    try {
+      for (const chainId of Object.keys(COLLECT_CHAINS)) {
+        const { result, feedJson } = await collectChain(chainId, log);
+        if (feedJson) {
+          await kv.set(KEYS.feed(chainId), feedJson);
+          const local = (await readJson<FeedIndex["stores"]>(kv, "feed.local.index", [])).filter((x) => x.chainId !== chainId);
+          local.push({ chainId, chain: result.chain, storeId: result.storeId, storeName: result.storeName, ok: true, items: result.items, updatedAt: result.updatedAt });
+          await writeJson(kv, "feed.local.index", local);
+          if (code) {
+            try {
+              result.uploaded = await uploadFeed(chainId, feedJson, result, code);
+              log(`${result.chain}: ${result.uploaded === true ? "שותף לאייפון" : `לא שותף: ${result.uploaded}`}`);
+            } catch (e) {
+              result.uploaded = e instanceof Error ? e.message : String(e);
+            }
+          }
+        }
+        results.push(result);
+        setCollectResults([...results]);
+      }
+      await kv.set("collect.lastAt", String(Date.now()));
+      await refreshFeeds(false);
+    } finally {
+      setCollecting(false);
+    }
+  }, [collecting, refreshFeeds]);
+
   const searchIndex = useMemo(() => buildSearchIndex(feeds), [feeds]);
 
   const quote = useMemo(() => {
@@ -191,6 +279,7 @@ export function AppStateProvider({ children }: { children: React.ReactNode }) {
   const value: AppState = {
     ready, basket, settings, feeds, feedIndex, feedStatus, feedError, searchIndex, quote,
     addFromHit, setQty, removeItem, setTerms, setClub, setDeliveryOffset, deliveryDay, refreshFeeds,
+    collectNow, collecting, collectLog, collectResults, uploadCode, setUploadCode,
   };
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
 }

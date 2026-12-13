@@ -7,3 +7,4 @@ export * from "./search.ts";
 export * from "./storage.ts";
 export * from "./guard.ts";
 export * from "./format.ts";
+export * from "./feedBuild.ts";

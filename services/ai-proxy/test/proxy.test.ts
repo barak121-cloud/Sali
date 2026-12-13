@@ -63,3 +63,38 @@ test("sameSecret", () => {
   assert.ok(!sameSecret("abc", "abd"));
   assert.ok(!sameSecret("abc", "abcd"));
 });
+
+import { FeedStore } from "../src/index.ts";
+
+function feedEnv(code?: string) {
+  const mem = new Map<string, unknown>();
+  const store = new FeedStore({ storage: { get: async (k: string) => mem.get(k) as any, put: async (k: string, v: unknown) => void mem.set(k, v) } });
+  return {
+    FEED_UPLOAD_CODE: code,
+    FEEDS: { idFromName: (n: string) => n, get: () => ({ fetch: (r: Request) => store.fetch(r) }) },
+  } as any;
+}
+const gz = new Uint8Array([0x1f, 0x8b, 8, 0, 1, 2, 3]);
+
+test("feed upload needs the connection code; reads are public", async () => {
+  const env = feedEnv("s3cret-code");
+  const put = (code: string) =>
+    handle(new Request("https://x/v1/feed/victory.json", { method: "PUT", body: gz, headers: { "x-sali-upload": code, "x-sali-meta": encodeURIComponent(JSON.stringify({ items: 12, storeName: "אונליין" })) } }), env);
+  assert.equal((await put("wrong")).status, 401);
+  assert.equal((await put("s3cret-code")).status, 200);
+  const idx = await (await handle(new Request("https://x/v1/feed/index.json"), env)).json();
+  assert.equal(idx.stores[0].chainId, "victory");
+  assert.equal(idx.stores[0].items, 12);
+  const got = await handle(new Request("https://x/v1/feed/victory.json"), env);
+  assert.equal(got.status, 200);
+  assert.equal(got.headers.get("content-encoding"), "gzip");
+  assert.equal(got.headers.get("access-control-allow-origin"), "*");
+});
+
+test("feed upload refuses unknown chains, non-gzip bodies, and works only when configured", async () => {
+  const env = feedEnv("c");
+  const req = (path: string, body: Uint8Array) => new Request(`https://x${path}`, { method: "PUT", body, headers: { "x-sali-upload": "c" } });
+  assert.equal((await handle(req("/v1/feed/shufersal.json", gz), env)).status, 404);
+  assert.equal((await handle(req("/v1/feed/victory.json", new Uint8Array([1, 2, 3])), env)).status, 400);
+  assert.equal((await handle(req("/v1/feed/victory.json", gz), feedEnv(undefined))).status, 503);
+});
