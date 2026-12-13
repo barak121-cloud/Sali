@@ -155,7 +155,10 @@ def write_feed(out: Path, results: list[tuple[dict, list[list] | None]], previou
                                "additionalgiftcount", "additionalistotal", "isweightedpromo", "minnoofitemofered")}
             stats["clubs"] = Counter(",".join(p["clubs"]) for p in raw).most_common(12)
             stats["itemsPerPromo"] = Counter(min(len(p["items"]), 10) for p in raw).most_common(11)
-            sample = [p for p in raw if 0 < len(p["items"]) <= 3][:25] + [p for p in raw if len(p["items"]) > 3][:5]
+            stats["fieldNames"] = Counter(k for p in raw for k in p["fields"]).most_common(60)
+            stats["itemFieldNames"] = Counter(k for p in raw for it in p["items"][:1] for k in it).most_common(30)
+            nc = [p for p in raw if p["fields"].get("additionaliscoupon") != "1"]
+            sample = [p for p in nc if 0 < len(p["items"]) <= 3][:20] + [p for p in nc if len(p["items"]) > 3][:6]
             for p in sample:
                 p["items"] = p["items"][:5]
             (out / f'promo-sample-{meta["chainId"]}.json').write_text(
