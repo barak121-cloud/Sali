@@ -18,12 +18,12 @@ ALLOWED_ORIGIN = "*"
 # Secrets (never in this file or in GitHub): ANTHROPIC_API_KEY, DEVICE_TOKENS, FEED_UPLOAD_CODE.
 # Set them in Cloudflare: Worker sali > Settings > Variables and secrets > Add > Secret.
 
-# Prices collected by the Android phone in Israel (Victory, Carrefour, Hazi Hinam).
-# SQLite-backed Durable Object: available on the Workers free plan, no dashboard setup.
-[[durable_objects.bindings]]
-name = "FEEDS"
-class_name = "FeedStore"
-
-[[migrations]]
-tag = "v1"
-new_sqlite_classes = ["FeedStore"]
+# Prices collected by the Android phone (Victory, Carrefour, Hazi Hinam) need the FeedStore
+# Durable Object. Its binding is off while the deploy of the migration is being checked:
+# [[durable_objects.bindings]]
+# name = "FEEDS"
+# class_name = "FeedStore"
+#
+# [[migrations]]
+# tag = "v1"
+# new_sqlite_classes = ["FeedStore"]
