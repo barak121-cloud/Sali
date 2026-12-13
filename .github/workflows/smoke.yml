@@ -7,13 +7,14 @@ on:
   push:
     branches: [main]
   workflow_run:
-    workflows: [price-feed]
+    workflows: [price-feed, android-apk, app-update]
     types: [completed]
   schedule:
     - cron: "41 */6 * * *"
 
 permissions:
   contents: write
+  actions: read
 
 concurrency:
   group: smoke
@@ -24,7 +25,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - name: Wait for Cloudflare builds after a push
-        if: github.event_name == 'push' || github.event_name == 'workflow_run'
+        if: github.event_name == 'push'
         run: sleep 240
 
       - name: Check
@@ -63,10 +64,28 @@ jobs:
           EOF
           cat status.json >> "$GITHUB_STEP_SUMMARY"
 
+      - name: Recent workflow runs (and the failing log lines, secrets are masked by GitHub)
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          : > runs.txt
+          for wf in price-feed android-apk app-update smoke ai-proxy; do
+            echo "== $wf" >> runs.txt
+            gh run list -R "${{ github.repository }}" --workflow "$wf.yml" -L 3 \
+              --json databaseId,status,conclusion,createdAt,headSha,event \
+              -q '.[] | "\(.createdAt) \(.event) \(.status)/\(.conclusion) \(.headSha[0:7]) id=\(.databaseId)"' >> runs.txt 2>&1 || true
+            id=$(gh run list -R "${{ github.repository }}" --workflow "$wf.yml" -L 1 --json databaseId,conclusion -q '.[] | select(.conclusion=="failure") | .databaseId' 2>/dev/null)
+            if [ -n "$id" ]; then
+              echo "-- failed log tail ($id)" >> runs.txt
+              gh run view "$id" -R "${{ github.repository }}" --log-failed 2>/dev/null | tail -n 40 | cut -c1-300 >> runs.txt || true
+            fi
+          done
+          cat runs.txt
+
       - name: Publish to branch status
         run: |
           pub=$(mktemp -d)
-          cp status.json "$pub/"
+          cp status.json runs.txt "$pub/"
           cd "$pub"
           git init -q -b status
           git add -A
