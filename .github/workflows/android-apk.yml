@@ -60,7 +60,7 @@ jobs:
           node -e '
             const b = JSON.parse(require("fs").readFileSync("build.json","utf8"))[0];
             const out = { id: b.id, status: b.status, version: b.appVersion, apk: b.artifacts && b.artifacts.buildUrl,
-              page: `https://expo.dev/accounts/${b.project?.ownerAccount?.name}/projects/${b.project?.slug}/builds/${b.id}`,
+              page: b.project?.ownerAccount?.name ? `https://expo.dev/accounts/${b.project.ownerAccount.name}/projects/${b.project.slug}/builds/${b.id}` : null,
               createdAt: b.createdAt, commit: process.env.GITHUB_SHA };
             require("fs").writeFileSync("android-latest.json", JSON.stringify(out, null, 1));
             console.log(out);'

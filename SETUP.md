@@ -6,6 +6,7 @@
 |---|---|---|
 | `ANTHROPIC_API_KEY` | ב-Cloudflare, כסוד של ה-Worker `sali` | עכשיו (שרת הביניים) |
 | `DEVICE_TOKENS` | ב-Cloudflare, כסוד של ה-Worker `sali` | בשלב M6 (הבוט). עד אז השרת דוחה כל בקשה, וזה מכוון |
+| `FEED_UPLOAD_CODE` | ב-Cloudflare, כסוד של ה-Worker `sali`, ואותו קוד בהגדרות של אפליקציית האנדרואיד | כדי שהמחירים של ויקטורי, קרפור וחצי חינם יגיעו גם לאייפון |
 | `EXPO_TOKEN` | ב-GitHub Secrets של הריפו | עכשיו (בניית ה-APK לאנדרואיד) |
 
 ## איך שרת הביניים עולה לאוויר
@@ -25,6 +26,14 @@ Cloudflare מחובר לריפו (Workers Builds). כל דחיפה ל-main בו�
 6. מגדירים תקרת הוצאה חודשית: https://platform.claude.com/spending/spend-limits
 
 אחרי זה, בדיקת התקינות מחזירה `"keyConfigured": true`.
+
+## קוד חיבור לשיתוף מחירים (ויקטורי, קרפור, חצי חינם)
+
+1. ממציאים קוד: לפחות 16 תווים, אותיות ומספרים, למשל מנהל הסיסמאות של הטלפון ("יצירת סיסמה").
+2. ב-Cloudflare: Workers & Pages ← `sali` ← Settings ← Variables and secrets ← Add. Type: **Secret**. Name: `FEED_UPLOAD_CODE`. Value: הקוד. Deploy.
+3. באפליקציית האנדרואיד: הגדרות ← "קוד חיבור" ← מדביקים את אותו קוד ← "איסוף מחירים עכשיו".
+
+הקוד מאפשר רק העלאה של קובצי מחירים ציבוריים. הוא לא פותח שום דבר אחר.
 
 ## 2. Expo (בניית ה-APK)
 
