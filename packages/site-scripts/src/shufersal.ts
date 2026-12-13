@@ -1,7 +1,11 @@
 // Shufersal online adapter. Uses the site's own endpoints from the page, with the
 // user's own session (they log in themselves in the WebView). Never checkout.
-// Endpoints follow the public notes in digitalbastard103/shufersal-cart (docs/SHUFERSAL-API.md)
-// and eshaham/shufersal-automation issue #35 (add moved from /cart/addGrid to /cart/add).
+// Request formats were checked live on shufersal.co.il (Dec 2026):
+//  - product codes are "P_" + the short SKU: Israeli barcodes 7290000xxxxxx drop the
+//    "7290000" prefix and leading zeros (7290000056845 -> P_56845); other barcodes stay whole;
+//  - search by full barcode returns nothing, search by the short SKU finds the product;
+//  - add: POST /cart/add, JSON object, header CSRFToken;
+//  - change/remove: POST /cart/update?entryNumber&qty&... with form quantity + CSRFToken.
 
 export const SHUFERSAL = String.raw`
 (function () {
@@ -11,19 +15,28 @@ export const SHUFERSAL = String.raw`
     /^\/online\/he\/authentication\/get-status-includes-otp$/,
     /^\/online\/he\/search\/results$/,
     /^\/online\/he\/cart\/load$/,
-    /^\/online\/he\/cart\/cartsummary$/,
-    /^\/online\/he\/cart\/addGrid$/,
     /^\/online\/he\/cart\/add$/,
     /^\/online\/he\/cart\/update$/
   ];
   var J = { 'Accept': 'application/json', 'X-Requested-With': 'XMLHttpRequest' };
   function csrf() { var m = document.querySelector('meta[name="_csrf"]'); return m ? m.getAttribute('content') : ''; }
   function html(text) { return new DOMParser().parseFromString(text, 'text/html'); }
+  function skuOf(code) {
+    var c = String(code || '');
+    if (/^7290000\d{6}$/.test(c)) return String(Number(c.slice(7)));
+    return c;
+  }
 
+  function priceOf(r) {
+    // categoryPrice is what the cart charges a non-member; price.value can be a member/online deal.
+    var cp = r.categoryPrice && typeof r.categoryPrice.value === 'number' ? r.categoryPrice.value : null;
+    var p = r.price && typeof r.price.value === 'number' ? r.price.value : rt.num(r.price && r.price.formattedValue);
+    return cp != null ? cp : p;
+  }
   function toCandidate(r) {
     return {
       productCode: r.code, sku: r.sku || null, ean: r.ean || null, name: r.name || '',
-      price: r.price && typeof r.price.value === 'number' ? r.price.value : rt.num(r.price && r.price.formattedValue),
+      price: priceOf(r),
       sellingMethod: (r.sellingMethod && r.sellingMethod.code) || 'BY_UNIT',
       inStock: !(r.stock && r.stock.stockLevelStatus && r.stock.stockLevelStatus.code === 'outOfStock')
     };
@@ -32,79 +45,118 @@ export const SHUFERSAL = String.raw`
   function search(q, limit) {
     var clean = String(q).replace(/:/g, ' ');
     return rt.call(B + '/search/results?q=' + encodeURIComponent(clean) + ':relevance&limit=' + (limit || 10), { headers: J })
-      .then(function (r) { if (!r.ok) throw new Error('search ' + r.status); return r.json(); })
+      .then(function (r) { if (r.status === 403 || r.status === 429) throw new Error('refused ' + r.status); if (!r.ok) throw new Error('search ' + r.status); return r.json(); })
       .then(function (j) { return (j.results || []).map(toCandidate); });
   }
 
-  // Exact code first; otherwise a result from the barcode search whose name matches ours.
+  // 1) short SKU (how the site keys products), 2) the full code, 3) the product name.
   function findByCode(code, name) {
-    return search(code, 10).then(function (list) {
-      var hit = list.find(function (c) { return c.productCode === 'P_' + code; })
-        || list.find(function (c) { return c.sku === code || c.ean === code; });
-      if (hit) return { c: hit, how: 'code', results: list.length };
-      var byName = name ? list.find(function (c) { return rt.similar(name, c.name); }) : null;
-      return { c: byName || null, how: byName ? 'name' : 'none', results: list.length };
+    var sku = skuOf(code);
+    function exact(list) {
+      return list.find(function (c) { return c.productCode === 'P_' + sku || c.productCode === 'P_' + code; })
+        || list.find(function (c) { return c.sku === sku || c.sku === code || c.ean === code; });
+    }
+    return search(sku, 10).then(function (list) {
+      var hit = exact(list);
+      if (hit) return { c: hit, how: 'code' };
+      var again = sku !== code ? rt.pause().then(function () { return search(code, 10); }) : Promise.resolve([]);
+      return again.then(function (list2) {
+        var hit2 = exact(list2);
+        if (hit2) return { c: hit2, how: 'code' };
+        var q = rt.words(name, 4).join(' ');
+        if (!q) return { c: null, how: 'none' };
+        return rt.pause().then(function () { return search(q, 12); }).then(function (list3) {
+          var byName = list3.find(function (c) { return c.inStock && rt.similar(name, c.name); });
+          return { c: byName || null, how: byName ? 'name' : 'none' };
+        });
+      });
     });
   }
 
-  function cartLines() {
+  // code -> { qty, entry } from the site's own cart page fragment.
+  function cartState() {
     return rt.call(B + '/cart/load?restoreCart=true', { headers: { 'X-Requested-With': 'XMLHttpRequest' } })
-      .then(function (r) { return r.text(); })
+      .then(function (r) { if (!r.ok) throw new Error('cart ' + r.status); return r.text(); })
       .then(function (t) {
-        var d = html(t), out = {};
-        d.querySelectorAll('[data-product-code]').forEach(function (a) {
+        var d = html(t), lines = {};
+        d.querySelectorAll('[data-product-code][data-entry-qty]').forEach(function (a) {
           var code = a.getAttribute('data-product-code');
           var q = Number(a.getAttribute('data-entry-qty') || 0);
-          if (code) out[code] = (out[code] || 0) + q;
+          var n = a.getAttribute('data-entry-number');
+          if (code && !lines[code]) lines[code] = { qty: q, entry: n };
         });
-        return out;
+        var sub = 0, nLines = 0;
+        d.querySelectorAll('.miglog-prod-totalPrize').forEach(function (e) { var v = rt.num(e.textContent); if (v != null) { sub += v; nLines++; } });
+        var tot = d.querySelector('.totalPrice.miglog-cart-summary-visible-only') || d.querySelector('.content-total .totalPrice');
+        return {
+          lines: lines,
+          subtotal: nLines ? Math.round(sub * 100) / 100 : (Object.keys(lines).length ? null : 0),
+          total: tot ? rt.num(tot.textContent) : null,
+          count: Object.keys(lines).length
+        };
       });
   }
 
   function add(productCode, qty, sellingMethod) {
-    var token = csrf();
-    var body = JSON.stringify([{ productCode: productCode, quantity: qty, frontQuantity: qty, sellingMethod: sellingMethod || 'BY_UNIT', comment: '', longTail: false }]);
-    return rt.call(B + '/cart/addGrid?cartContext[openFrom]=LIST&cartContext[recommendationType]=REGULAR', {
-      method: 'POST', headers: { 'Content-Type': 'application/json', 'csrftoken': token, 'X-Requested-With': 'XMLHttpRequest' }, body: body
+    var body = JSON.stringify({ productCodePost: productCode, productCode: productCode, sellingMethod: sellingMethod || 'BY_UNIT', qty: String(qty), frontQuantity: String(qty), comment: '', affiliateCode: '' });
+    return rt.call(B + '/cart/add?cartContext%5BopenFrom%5D=SEARCH&cartContext%5BrecommendationType%5D=REGULAR', {
+      method: 'POST',
+      headers: { 'CSRFToken': csrf(), 'Content-Type': 'application/json', 'Accept': 'application/json, text/javascript, */*; q=0.01', 'X-Requested-With': 'XMLHttpRequest' },
+      body: body
     }).then(function (r) {
-      if (r.ok) return 'grid';
       if (r.status === 403 || r.status === 429) throw new Error('refused ' + r.status);
-      var form = new URLSearchParams();
-      form.set('productCodePost', productCode); form.set('productCode', productCode);
-      form.set('qty', String(qty)); form.set('quantity', String(qty)); form.set('frontQuantity', String(qty));
-      form.set('sellingMethod', sellingMethod || 'BY_UNIT'); form.set('CSRFToken', token);
-      return rt.call(B + '/cart/add?cartContext[openFrom]=CATALOG&cartContext[recommendationType]=REGULAR', {
-        method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded', 'X-Requested-With': 'XMLHttpRequest' }, body: form.toString()
-      }).then(function (r2) { if (!r2.ok) throw new Error('add ' + r.status + '/' + r2.status); return 'single'; });
+      if (!r.ok) throw new Error('add ' + r.status);
+      return 'add';
+    });
+  }
+
+  function setQty(entry, qty, sellingMethod) {
+    var qs = 'entryNumber=' + encodeURIComponent(entry) + '&qty=' + encodeURIComponent(String(qty)) + '&sellingMethod=' + encodeURIComponent(sellingMethod || 'BY_UNIT')
+      + '&comment=&cartContext%5BopenFrom%5D=CART&cartContext%5BrecommendationType%5D=REGULAR';
+    var form = 'quantity=' + encodeURIComponent(String(qty)) + '&CSRFToken=' + encodeURIComponent(csrf());
+    return rt.call(B + '/cart/update?' + qs, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/x-www-form-urlencoded; charset=UTF-8', 'Accept': '*/*', 'X-Requested-With': 'XMLHttpRequest' },
+      body: form
+    }).then(function (r) {
+      if (r.status === 403 || r.status === 429) throw new Error('refused ' + r.status);
+      if (!r.ok) throw new Error('update ' + r.status);
+      return 'update';
     });
   }
 
   window.__saliAdapter = {
-    version: 'shufersal-1',
+    version: 'shufersal-2',
     loginState: function () {
       return rt.call(B + '/authentication/get-status-includes-otp', { headers: J })
         .then(function (r) { return r.text(); })
         .then(function (t) { return { loggedIn: String(t).trim() === 'true' }; });
     },
-    // items: [{id, code, qty}] -> progress messages, then a summary. Adds only what the cart lacks.
+    // items: [{id, code, qty, name}] -> progress messages, then a summary.
+    // Raises a line that has less than the basket asks for; never lowers or removes the user's own lines.
     fill: function (a, emit) {
       var items = a.items || [];
       var summary = { added: 0, already: 0, missing: [], errors: 0, method: null };
-      return cartLines().then(function (existing) {
+      return cartState().then(function (st) {
+        var existing = st.lines;
         var i = 0;
         function next() {
           if (i >= items.length) return summary;
           var it = items[i++];
           return findByCode(it.code, it.name).then(function (f) {
             var c = f.c;
-            if (!c) { summary.missing.push(it.id); emit({ type: 'item', itemId: it.id, status: 'missing', detail: 'תוצאות חיפוש: ' + f.results }); return; }
+            if (!c) { summary.missing.push(it.id); emit({ type: 'item', itemId: it.id, status: 'missing', detail: 'מק"ט ' + skuOf(it.code) }); return; }
             if (!c.inStock) { summary.missing.push(it.id); emit({ type: 'item', itemId: it.id, status: 'out', productCode: c.productCode }); return; }
-            var have = existing[c.productCode] || 0;
-            var need = Math.round((it.qty - have) * 100) / 100;
-            if (need <= 0) { summary.already++; emit({ type: 'item', itemId: it.id, status: 'already', productCode: c.productCode, price: c.price }); return; }
-            return rt.pause().then(function () { return add(c.productCode, need, c.sellingMethod); }).then(function (how) {
+            var line = existing[c.productCode];
+            var have = line ? line.qty : 0;
+            if (have >= it.qty) { summary.already++; emit({ type: 'item', itemId: it.id, status: 'already', productCode: c.productCode, price: c.price }); return; }
+            var op = line && line.entry != null
+              ? function () { return setQty(line.entry, it.qty, c.sellingMethod); }
+              : function () { return add(c.productCode, it.qty, c.sellingMethod); };
+            return rt.pause().then(op).then(function (how) {
+              existing[c.productCode] = { qty: it.qty, entry: line ? line.entry : null };
               summary.added++; summary.method = how;
-              emit({ type: 'item', itemId: it.id, status: 'added', productCode: c.productCode, qty: need, price: c.price, detail: f.how === 'name' ? 'לפי שם' : '' });
+              emit({ type: 'item', itemId: it.id, status: 'added', productCode: c.productCode, qty: it.qty, price: c.price, detail: (f.how === 'name' ? 'לפי שם · ' : '') + c.productCode + (have ? ' · היה ' + have : '') });
             });
           }).catch(function (e) {
             var m = String(e && e.message || e);
@@ -124,15 +176,9 @@ export const SHUFERSAL = String.raw`
       });
     },
     addOne: function (a) { return add(a.productCode, a.qty, a.sellingMethod).then(function () { return { ok: true }; }); },
+    // total: what the site shows to pay (includes delivery/service fee); subtotal: products only.
     readCart: function () {
-      return rt.call(B + '/cart/cartsummary', { headers: { 'X-Requested-With': 'XMLHttpRequest' } })
-        .then(function (r) { return r.text(); })
-        .then(function (t) {
-          var d = html(t);
-          var tot = d.querySelector('.totalPrice, #totalPrice, [class*="totalPrice"]');
-          var cnt = d.querySelector('.cartTotalItems, #cartTotalItems, [class*="cartTotalItems"]');
-          return { total: tot ? rt.num(tot.textContent) : null, count: cnt ? rt.num(cnt.textContent) : null };
-        });
+      return cartState().then(function (st) { return { total: st.total, subtotal: st.subtotal, count: st.count }; });
     }
   };
   rt.post({ type: 'adapter', chain: 'shufersal', version: window.__saliAdapter.version });

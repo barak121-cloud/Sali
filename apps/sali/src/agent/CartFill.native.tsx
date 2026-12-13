@@ -32,7 +32,7 @@ export default function CartFill({ chainId }: { chainId: string }) {
   const [status, setStatus] = useState<Record<string, ItemStatus>>({});
   const [log, setLog] = useState<string[]>([]);
   const [cands, setCands] = useState<Record<string, Candidate[] | "loading" | "none">>({});
-  const [cart, setCart] = useState<{ total: number | null; count: number | null } | null>(null);
+  const [cart, setCart] = useState<{ total: number | null; subtotal?: number | null; count: number | null } | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
 
   const storeQuote = quote?.stores.find((s) => s.chainId === chainId);
@@ -151,12 +151,14 @@ export default function CartFill({ chainId }: { chainId: string }) {
     const r = await send("readCart");
     const res = r.type === "result" ? r.result : null;
     setCart(res);
-    add(`סכום עגלה: ${res?.total ?? "לא נקרא"}`);
+    add(`סכום עגלה: מוצרים ${res?.subtotal ?? "?"} · לתשלום ${res?.total ?? "לא נקרא"} · שורות ${res?.count ?? "?"}`);
     setPhase("done");
   }
 
   const expected = items.reduce((sum, i) => (["added", "already"].includes(status[i.id]) ? sum + expectedFor(i.id) : sum), 0);
-  const gap = cart?.total != null ? cart.total - expected : null;
+  // Compare products with products: the site's "to pay" line also carries delivery and service fees.
+  const siteAmount = cart?.subtotal ?? cart?.total ?? null;
+  const gap = siteAmount != null ? siteAmount - expected : null;
   const tolerance = Math.max(config.cartToleranceIls, expected * config.cartTolerancePct);
   const missingIds = items.filter((i) => ["missing", "out"].includes(status[i.id])).map((i) => i.id);
   const doneCount = items.filter((i) => status[i.id] && status[i.id] !== "pending").length;
@@ -243,11 +245,18 @@ export default function CartFill({ chainId }: { chainId: string }) {
             {phase === "done" && (
               <Card style={{ padding: space.l, gap: space.xs }}>
                 <T variant="headline">העגלה מוכנה. סלי עצר לפני התשלום.</T>
-                {cart?.total != null ? (
-                  <T variant="headline" color={gap != null && Math.abs(gap) <= tolerance ? c.savings : c.warning}>
-                    באתר {formatILS(cart.total)} · צפי {formatILS(expected)} ·{" "}
-                    {gap != null && Math.abs(gap) <= tolerance ? "תואם" : `פער ${formatILS(gap ?? 0)}`}
-                  </T>
+                {siteAmount != null ? (
+                  <>
+                    <T variant="headline" color={gap != null && Math.abs(gap) <= tolerance ? c.savings : c.warning}>
+                      מוצרים באתר {formatILS(siteAmount)} · צפי {formatILS(expected)} ·{" "}
+                      {gap != null && Math.abs(gap) <= tolerance ? "תואם" : `פער ${formatILS(gap ?? 0)}`}
+                    </T>
+                    {cart?.subtotal != null && cart?.total != null && cart.total > cart.subtotal && (
+                      <T variant="subheadline" color={c.textSecondary}>
+                        לתשלום באתר כולל משלוח ושירות: {formatILS(cart.total)}
+                      </T>
+                    )}
+                  </>
                 ) : (
                   <T variant="subheadline" color={c.textSecondary}>לא הצלחנו לקרוא את סכום העגלה. בדקו אותו באתר.</T>
                 )}

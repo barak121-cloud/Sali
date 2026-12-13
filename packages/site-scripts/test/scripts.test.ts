@@ -53,26 +53,49 @@ test("the runtime refuses paths outside the chain allowlist", async () => {
   assert.deepEqual(calls, ["/online/he/search/results?q=1:relevance"]);
 });
 
-test("shufersal fill adds only what the cart lacks, by product code P_<barcode>", async () => {
-  const calls: { url: string; body?: string }[] = [];
+test("shufersal maps barcodes to the site's short SKU and adds with the live request format", async () => {
+  const calls: { url: string; body?: string; headers?: any }[] = [];
+  const product = (code: string) => ({ code, sku: code.slice(2), name: "x", price: { value: 3.1 }, categoryPrice: { value: 4.9 }, sellingMethod: { code: "BY_UNIT" }, stock: { stockLevelStatus: { code: "inStock" } } });
   const { ctx, posted } = sandbox(async (url, opts) => {
-    calls.push({ url, body: opts?.body });
-    if (url.includes("/cart/load")) return { ok: true, status: 200, text: async () => "<html></html>", headers: { get: () => "text/html" } };
-    if (url.includes("/search/results"))
-      return {
-        ok: true, status: 200, headers: { get: () => "application/json" },
-        json: async () => ({ results: [{ code: "P_7290000000001", sku: "7290000000001", name: "x", price: { value: 5 }, sellingMethod: { code: "BY_UNIT" }, stock: { stockLevelStatus: { code: "inStock" } } }] }),
-      };
+    calls.push({ url, body: opts?.body, headers: opts?.headers });
+    if (url.includes("/cart/load")) return { ok: true, status: 200, text: async () => "CART", headers: { get: () => "text/html" } };
+    if (url.includes("/search/results")) {
+      const q = decodeURIComponent(url.split("q=")[1].split(":")[0]);
+      const results = q === "56845" ? [product("P_56845")] : q === "41445" ? [product("P_41445")] : [];
+      return { ok: true, status: 200, headers: { get: () => "application/json" }, json: async () => ({ results }) };
+    }
     return { ok: true, status: 200, text: async () => "", headers: { get: () => "text/html" } };
   });
-  ctx.DOMParser = function () { this.parseFromString = () => ({ querySelectorAll: () => [] , querySelector: () => null }); };
+  // The cart already holds one cottage cheese (entry 0); the basket asks for two.
+  const line = { getAttribute: (k: string) => ({ "data-product-code": "P_41445", "data-entry-qty": "1.0", "data-entry-number": "0" } as any)[k] };
+  ctx.DOMParser = function (this: any) {
+    this.parseFromString = (t: string) => ({
+      querySelectorAll: (sel: string) => (t === "CART" && sel.includes("data-entry-qty") ? [line] : []),
+      querySelector: () => null,
+    });
+  };
+  ctx.document = { querySelector: () => ({ getAttribute: () => "tok" }) };
   vm.runInContext(adapterFor("shufersal")!, ctx);
-  ctx.window.__sali.cmd({ id: 1, op: "fill", args: { items: [{ id: "a", code: "7290000000001", qty: 2 }, { id: "b", code: "7299999999999", qty: 1 }] } });
-  await new Promise((r) => setImmediate(r));
-  for (let i = 0; i < 20 && !posted.some((m) => m.type === "result" || m.type === "error"); i++) await new Promise((r) => setImmediate(r));
+  ctx.window.__sali.cmd({ id: 1, op: "fill", args: { items: [
+    { id: "a", code: "7290000056845", qty: 2 },
+    { id: "b", code: "7299999999999", qty: 1 },
+    { id: "c", code: "7290000041445", qty: 2 },
+  ] } });
+  for (let i = 0; i < 60 && !posted.some((m) => m.type === "result" || m.type === "error"); i++) await new Promise((r) => setImmediate(r));
   const items = posted.filter((m) => m.type === "item");
   assert.equal(items.find((m) => m.itemId === "a")?.status, "added");
   assert.equal(items.find((m) => m.itemId === "b")?.status, "missing"); // never guess a product from a loose search hit
-  const add = calls.find((c) => c.url.includes("/cart/addGrid"));
-  assert.ok(add && JSON.parse(add.body!)[0].productCode === "P_7290000000001" && JSON.parse(add.body!)[0].quantity === 2);
+  assert.equal(items.find((m) => m.itemId === "c")?.status, "added");
+  assert.ok(calls.some((c) => c.url.includes("q=56845:relevance")), "searches by the short SKU");
+  assert.ok(!calls.some((c) => c.url.includes("q=7290000056845")), "does not search the full Israeli barcode first");
+  const add = calls.find((c) => c.url.includes("/cart/add?"));
+  const body = JSON.parse(add!.body!);
+  assert.equal(body.productCode, "P_56845");
+  assert.equal(body.productCodePost, "P_56845");
+  assert.equal(body.qty, "2");
+  assert.equal(add!.headers.CSRFToken, "tok");
+  const upd = calls.find((c) => c.url.includes("/cart/update?"));
+  assert.ok(upd && upd.url.includes("entryNumber=0") && upd.url.includes("qty=2"), "raises the existing line instead of adding a duplicate");
+  assert.ok(upd!.body!.includes("quantity=2") && upd!.body!.includes("CSRFToken=tok"));
+  assert.equal(posted.find((m) => m.type === "item" && m.itemId === "a").price, 4.9, "reports the price a non-member pays");
 });

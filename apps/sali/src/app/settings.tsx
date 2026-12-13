@@ -150,7 +150,7 @@ export default function SettingsScreen() {
           title={updateMsg ?? "בדיקת עדכון"}
           onPress={() => {
             setUpdateMsg("בודק…");
-            checkAndApplyUpdate().then(setUpdateMsg, (e) => setUpdateMsg(`שגיאה: ${e instanceof Error ? e.message : e}`));
+            checkAndApplyUpdate().then(setUpdateMsg, (e) => setUpdateMsg(`שגיאה: ${e instanceof Error ? e.message.slice(0, 120) : e}`));
           }}
         />
       </View>
