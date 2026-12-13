@@ -17,7 +17,7 @@ permissions:
   actions: read
 
 concurrency:
-  group: smoke
+  group: smoke-${{ github.event_name }}
   cancel-in-progress: true
 
 jobs:
