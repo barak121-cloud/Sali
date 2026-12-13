@@ -15,6 +15,8 @@ on:
 permissions:
   contents: write
   actions: read
+  checks: read
+  statuses: read
 
 concurrency:
   group: smoke-${{ github.event_name }}
@@ -82,10 +84,24 @@ jobs:
           done
           cat runs.txt
 
+      - name: Cloudflare build results reported on recent commits
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          : > builds.txt
+          for sha in $(gh api "repos/${{ github.repository }}/commits?per_page=6" -q '.[].sha'); do
+            echo "== ${sha:0:7}" >> builds.txt
+            gh api "repos/${{ github.repository }}/commits/$sha/check-runs" \
+              -q '.check_runs[] | "-- \(.name) | \(.status)/\(.conclusion) | \(.output.title // "")\n\(.output.summary // "" | .[0:1500])\n\(.output.text // "" | .[0:3000])\n\(.details_url // "")"' >> builds.txt 2>&1 || true
+            gh api "repos/${{ github.repository }}/commits/$sha/statuses" \
+              -q '.[] | "-- status \(.context) | \(.state) | \(.description // "") | \(.target_url // "")"' >> builds.txt 2>&1 || true
+          done
+          cat builds.txt
+
       - name: Publish to branch status
         run: |
           pub=$(mktemp -d)
-          cp status.json runs.txt "$pub/"
+          cp status.json runs.txt builds.txt "$pub/"
           cd "$pub"
           git init -q -b status
           git add -A
