@@ -13,6 +13,7 @@ import { Card, T, TextButton } from "@/components/ui";
 import { space, type, useColors, webNoOutline } from "@/theme";
 import { BotUnavailable } from "@/bot/ai";
 import { runTurn, unavailableText, type ApiMessage } from "@/bot/agent";
+import { logProblem } from "@/diag/errorLog";
 import { clearChat, loadChat, loadMemory, saveChat, saveMemory, type ChatCard, type ChatMessage } from "@/bot/memory";
 
 /** The only screens the assistant may link to (BOT: openScreen). */
@@ -231,6 +232,7 @@ export default function Chat() {
         (name, input) => runTool(name, input, cards),
       );
     } catch (e) {
+      if (!(e instanceof BotUnavailable && (e.message === "no-code" || e.message === "cap"))) logProblem("עוזר", e);
       answer = unavailableText(e instanceof BotUnavailable ? e.message : "network");
     }
     persist([...base, { role: "assistant", text: answer || "בוצע.", cards, at: Date.now() }]);

@@ -19,8 +19,10 @@ ALLOWED_ORIGIN = "https://sali-app.barak121.workers.dev"
 # (a message can take up to 8 calls).
 DAILY_MESSAGE_CAP = "50"
 DAILY_CALL_CAP = "400"
+GH_REPO = "barak121-cloud/Sali"
 
-# Secrets (never in this file or in GitHub): ANTHROPIC_API_KEY, DEVICE_TOKENS, FEED_UPLOAD_CODE.
+# Secrets (never in this file or in GitHub): ANTHROPIC_API_KEY, DEVICE_TOKENS, FEED_UPLOAD_CODE,
+# GH_DISPATCH_TOKEN (fine-grained GitHub token: only the Sali repo, Actions: Read and write).
 # Set them in Cloudflare: Worker sali > Settings > Variables and secrets > Add > Secret.
 
 # Prices collected by the Android phone in Israel (Victory, Carrefour, Hazi Hinam).
@@ -32,3 +34,8 @@ class_name = "FeedStore"
 [[migrations]]
 tag = "v1"
 new_sqlite_classes = ["FeedStore"]
+
+# Every 2 hours, 06:00-22:00 Israel time (UTC here): starts the price-feed workflow on GitHub,
+# whose own schedule never fired. Cron triggers are part of the Workers free plan.
+[triggers]
+crons = ["23 4-20/2 * * *"]

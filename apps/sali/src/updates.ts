@@ -4,3 +4,6 @@ export async function checkAndApplyUpdate(): Promise<string> {
   if (typeof location !== "undefined") location.reload();
   return "מרענן…";
 }
+export async function backgroundUpdate(_: () => Promise<boolean>): Promise<"none"> {
+  return "none";
+}

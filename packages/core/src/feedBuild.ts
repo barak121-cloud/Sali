@@ -1,46 +1,16 @@
 // Builds the compact feed from transparency files on the Android phone (for chains that block
 // downloads from outside Israel). Same output as services/price-feed/build_feed.py.
 import type { RawPromo } from "./promo.ts";
+import { BlockScanner, TextChunkDecoder, leafFields, leafValue, removeBlocks, scanBlocks } from "./xmlScan.ts";
 
 export type RawItem = [string, string, number, number | null, string, string, 0 | 1];
 
-// Closing tags may carry spaces before ">" (Hazi Hinam writes "</StoreName >").
-const TAG = /<([A-Za-z_][\w.-]*)(?:\s[^>]*)?>([^<]*)<\/\1\s*>/g;
+// XML scanning lives in xmlScan.ts: indexOf only, because regular expressions over megabytes of
+// text are far too slow on the phone's JavaScript engine (see the note there).
 
-function decodeEntities(s: string): string {
-  return s
-    .replace(/&quot;/g, '"').replace(/&apos;/g, "'").replace(/&lt;/g, "<").replace(/&gt;/g, ">")
-    .replace(/&#(\d+);/g, (_, n) => String.fromCharCode(Number(n)))
-    .replace(/&#x([0-9a-f]+);/gi, (_, n) => String.fromCharCode(parseInt(n, 16))).replace(/&amp;/g, "&");
-}
-
-/** Leaf fields of one XML block, tag names lowercased; first occurrence wins. */
-export function leafFields(block: string): Record<string, string> {
-  const out: Record<string, string> = {};
-  for (const m of block.matchAll(TAG)) {
-    const k = m[1].toLowerCase();
-    if (!(k in out)) out[k] = decodeEntities(m[2].trim());
-  }
-  return out;
-}
-
-const blockRe = (name: string) => new RegExp(`<${name}(?:\\s[^>]*)?>([\\s\\S]*?)</${name}\\s*>`, "gi");
-
-/** Every block whose element name matches `name` (case-insensitive). */
+/** Every block whose element name matches `name` (Item, item or ITEM). */
 export function blocks(xml: string, name: string): string[] {
-  return [...xml.matchAll(blockRe(name))].map((m) => m[1]);
-}
-
-/** blocks() that hands control back every `every` matches (large files on the phone). */
-export async function blocksAsync(xml: string, name: string, pause: () => Promise<void>, every = 300): Promise<string[]> {
-  const re = blockRe(name);
-  const out: string[] = [];
-  let m: RegExpExecArray | null;
-  while ((m = re.exec(xml))) {
-    out.push(m[1]);
-    if (out.length % every === 0) await pause();
-  }
-  return out;
+  return scanBlocks(xml, name);
 }
 
 const num = (s: string | undefined): number | null => {
@@ -98,16 +68,17 @@ export function compactItemsXml(xml: string): RawItem[] {
   return sortedRows(best);
 }
 
-/** Same as compactItemsXml, but hands control back every `every` items so the phone's
- * screen keeps responding while a large price file is read in the background. */
-export async function compactItemsXmlAsync(xml: string, pause: () => Promise<void>, every = 400): Promise<RawItem[]> {
-  const best = new Map<string, { updated: string; row: RawItem }>();
-  const list = await blocksAsync(xml, "Item", pause);
-  for (let i = 0; i < list.length; i++) {
-    addItemRow(best, list[i]);
-    if (i % every === every - 1) await pause();
+/** Reads a price file piece by piece (see FileFeed below): never the whole file as one string. */
+export class ItemsCollector {
+  private best = new Map<string, { updated: string; row: RawItem }>();
+  readonly scanner = new BlockScanner("Item", (b) => addItemRow(this.best, b));
+  pushText(text: string): void {
+    this.scanner.push(text);
   }
-  return sortedRows(best);
+  finish(): RawItem[] {
+    this.scanner.end();
+    return sortedRows(this.best);
+  }
 }
 
 function promoDate(f: Record<string, string>, which: "start" | "end"): string | null {
@@ -149,15 +120,24 @@ export function setPrice(dp: number, q: number, f: Record<string, string>, full:
 /** Promotions the quote engine evaluates; same output as build_feed.compact_promos. */
 function promoRow(b: string, prices: Map<string, number>, today: string): RawPromo | null {
   // Most chains: <Item>; Hazi Hinam: <PromotionItem> with the reward fields inside it.
-  const itemsXml = blocks(b, "Item").length ? blocks(b, "Item") : blocks(b, "PromotionItem");
-  const head = b.replace(/<PromotionItems[\s\S]*?<\/PromotionItems>/gi, "").replace(/<Clubs[\s\S]*?<\/Clubs>/gi, "");
+  let itemsXml = scanBlocks(b, "Item");
+  if (!itemsXml.length) itemsXml = scanBlocks(b, "PromotionItem");
+  const head = removeBlocks(removeBlocks(b, "PromotionItems"), "Clubs");
   const f = leafFields(head);
   if (f.additionaliscoupon === "1" || f.additionalistotal === "1") return null;
   if (!["0", "", undefined].includes(f.additionalgiftcount)) return null;
   const start = promoDate(f, "start");
   const end = promoDate(f, "end");
   if (!end || end.slice(0, 10) < today) return null;
-  const items = itemsXml.map(leafFields).filter((it) => prices.has(it.itemcode) && ["0", "", undefined].includes(it.isgiftitem));
+  // Big chains list thousands of items in one promotion: read the code first, and parse only
+  // items this store sells.
+  const items: Record<string, string>[] = [];
+  for (const x of itemsXml) {
+    const code = leafValue(x, "ItemCode");
+    if (code === undefined || !prices.has(code)) continue;
+    const it = leafFields(x);
+    if (prices.has(it.itemcode) && ["0", "", undefined].includes(it.isgiftitem)) items.push(it);
+  }
   if (!items.length) return null;
   const lead: Record<string, string> = { ...f };
   for (const [k, v] of Object.entries(items[0])) if (v !== "") lead[k] = v;
@@ -168,10 +148,11 @@ function promoRow(b: string, prices: Map<string, number>, today: string): RawPro
   if (q < 1) return null;
   const mx = Number(lead.maxqty || 0) || 0;
   const basket = Math.max(Number(f.additionalminbasketamount || 0) || 0, Number(f.minpurchaseamount || 0) || 0);
-  const clubs = [...b.matchAll(/<ClubId>([^<]*)<\/ClubId>/gi)].map((m) => m[1].trim());
+  const clubs = scanBlocks(b, "ClubId").map((c) => c.trim());
   const club: 0 | 1 = !clubs.length || clubs.some((c) => c.startsWith("0")) ? 0 : 1;
   const codes = [...new Set(items.map((it) => it.itemcode))].sort();
-  const ref = Math.min(...codes.map((c) => prices.get(c)!));
+  let ref = Infinity;
+  for (const c of codes) ref = Math.min(ref, prices.get(c)!);
   let kind: "p" | "%";
   let value: number | null;
   // "1" = price for MinQty. Hazi Hinam (live, Dec 2026) writes "N for X" deals as 10 and 11
@@ -202,41 +183,50 @@ export function compactPromosXml(xml: string, prices: Map<string, number>, today
   return out;
 }
 
-/** compactPromosXml that hands control back every `every` promotions (see compactItemsXmlAsync). */
-export async function compactPromosXmlAsync(xml: string, prices: Map<string, number>, today: string, pause: () => Promise<void>, every = 100): Promise<RawPromo[]> {
-  const out: RawPromo[] = [];
-  const list = await blocksAsync(xml, "Promotion", pause);
-  for (let i = 0; i < list.length; i++) {
-    const row = promoRow(list[i], prices, today);
-    if (row) out.push(row);
-    if (i % every === every - 1) await pause();
+/** Reads a promotion file piece by piece (see ItemsCollector). */
+export class PromosCollector {
+  private out: RawPromo[] = [];
+  readonly scanner: BlockScanner;
+  constructor(prices: Map<string, number>, today: string) {
+    this.scanner = new BlockScanner("Promotion", (b) => {
+      const row = promoRow(b, prices, today);
+      if (row) this.out.push(row);
+    });
   }
-  return out;
+  pushText(text: string): void {
+    this.scanner.push(text);
+  }
+  finish(): RawPromo[] {
+    this.scanner.end();
+    return this.out;
+  }
 }
 
-/** bytesToText that hands control back about every 256 KB, so the screen keeps responding. */
+/** Feed unpacked bytes to a collector: chunk → text → blocks. Bytes arrive from the app's
+ * streaming unzip; `pause` lets the screen draw between pieces. */
+export class TextFeeder {
+  private dec = new TextChunkDecoder();
+  private readonly sink: { pushText(t: string): void };
+  constructor(sink: { pushText(t: string): void }) {
+    this.sink = sink;
+  }
+  push(u8: Uint8Array): void {
+    const t = this.dec.push(u8);
+    if (t) this.sink.pushText(t);
+  }
+}
+
+
+/** bytesToText in pieces of about 256 KB with a pause between them. */
 export async function bytesToTextAsync(u8: Uint8Array, pause: () => Promise<void>, step = 262144): Promise<string> {
-  const utf16 = u8.length >= 2 && u8[0] === 0xff && u8[1] === 0xfe;
-  let start = utf16 ? 2 : u8[0] === 0xef && u8[1] === 0xbb && u8[2] === 0xbf ? 3 : 0;
+  const dec = new TextChunkDecoder();
   const parts: string[] = [];
-  while (start < u8.length) {
-    let end = Math.min(u8.length, start + step);
-    if (utf16) end -= (end - start) % 2;
-    else while (end < u8.length && (u8[end] & 0xc0) === 0x80) end++; // never split a UTF-8 character
-    parts.push(utf16 ? bytesToText(concatBom(u8.subarray(start, end))) : bytesToText(u8.subarray(start, end)));
-    start = end;
+  for (let i = 0; i < u8.length; i += step) {
+    parts.push(dec.push(u8.subarray(i, i + step)));
     await pause();
   }
   return parts.join("");
 }
-
-const concatBom = (body: Uint8Array): Uint8Array => {
-  const out = new Uint8Array(body.length + 2);
-  out[0] = 0xff;
-  out[1] = 0xfe;
-  out.set(body, 2);
-  return out;
-};
 
 /** Bytes of a transparency file (already gunzipped) to text: UTF-16 with a BOM, else UTF-8. */
 export function bytesToText(u8: Uint8Array): string {

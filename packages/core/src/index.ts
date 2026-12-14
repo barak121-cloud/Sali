@@ -13,3 +13,5 @@ export * from "./listParse.ts";
 export * from "./bot.ts";
 export * from "./basketSync.ts";
 export * from "./address.ts";
+export * from "./xmlScan.ts";
+export * from "./coverage.ts";

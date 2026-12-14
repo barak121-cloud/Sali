@@ -20,3 +20,6 @@ export async function collectChain(chainId: string, _log: (s: string) => void): 
 export async function uploadFeed(_chainId: string, _feedJson: string, _result: CollectResult, _code: string): Promise<string | true> {
   return "android-only";
 }
+
+export function stopCollection(): void {}
+export function resetStop(): void {}

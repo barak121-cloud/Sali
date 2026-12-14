@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { handle, sameSecret, type Env } from "../src/index.ts";
+import { dispatchPriceFeed, handle, sameSecret, type Env } from "../src/index.ts";
 
 const env: Env = {
   ANTHROPIC_API_KEY: "sk-test",
@@ -155,4 +155,15 @@ test("the internal cap route cannot be reached from outside", async () => {
   const env = feedEnv("c");
   assert.equal((await handle(new Request("https://x/internal/cap?h=a&cap=1", { method: "POST" }), env)).status, 404);
   assert.equal((await handle(new Request("https://x/v1/feed/../internal/cap", { method: "POST" }), env)).status, 404);
+});
+
+test("the cron starts the price-feed workflow with the GitHub token, and says so when it is missing", async () => {
+  assert.equal((await dispatchPriceFeed({} as any)).status, "no-token");
+  let seen: any;
+  const spy = async (url: string, init: RequestInit) => { seen = { url, init }; return new Response(null, { status: 204 }); };
+  const r = await dispatchPriceFeed({ GH_DISPATCH_TOKEN: "t", GH_REPO: "o/r" } as any, spy as any);
+  assert.equal(r.status, 204);
+  assert.equal(seen.url, "https://api.github.com/repos/o/r/actions/workflows/price-feed.yml/dispatches");
+  assert.equal((seen.init.headers as any).authorization, "Bearer t");
+  assert.deepEqual(JSON.parse(String(seen.init.body)), { ref: "main" });
 });

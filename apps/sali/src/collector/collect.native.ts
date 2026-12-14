@@ -1,17 +1,19 @@
 // Android only: downloads the transparency files of chains that block requests from outside
 // Israel, builds the compact feed on the phone, and (with the connection code) uploads it
 // so the iPhone gets the same prices. Public price data only; nothing personal is sent.
-import { Gunzip, gzipSync, strToU8 } from "fflate";
+import { Gunzip, Gzip, strToU8 } from "fflate";
 import {
+  BlockScanner,
+  ItemsCollector,
   PAYMENT_HOSTS,
-  bytesToTextAsync,
+  PromosCollector,
+  TextFeeder,
   chainHosts,
-  compactItemsXmlAsync,
-  compactPromosXmlAsync,
   israelDay,
+  leafFields,
   onlineStores,
   parseFileName,
-  parseStoresXml,
+  scanBlocks,
   stampToIso,
   type FeedIndexStore,
   type RawPromo,
@@ -34,10 +36,46 @@ export interface CollectResult extends FeedIndexStore {
 /** Lets taps and scrolling through between chunks of a large file. */
 const yieldToUi = () => new Promise<void>((r) => setTimeout(r, 0));
 
+/** Hands control back when the current piece of work has run for more than ~12 ms. */
+function pacer() {
+  let last = Date.now();
+  return async () => {
+    if (Date.now() - last < 12) return;
+    await yieldToUi();
+    last = Date.now();
+  };
+}
+
+// "עצירה" in Settings: the running collection stops at the next piece.
+let stopRequested = false;
+export function stopCollection(): void {
+  stopRequested = true;
+}
+export function resetStop(): void {
+  stopRequested = false;
+}
+function checkStop(): void {
+  if (stopRequested) throw new Error("נעצר");
+}
+
 const UA = { "User-Agent": "Mozilla/5.0 (Linux; Android 14) Sali/0.1", Accept: "*/*" };
 
+/** fetch with a time limit: a stalled connection never leaves the collection hanging. */
+async function fetchLimited(url: string, ms: number): Promise<Response> {
+  const ctl = new AbortController();
+  const timer = setTimeout(() => ctl.abort(), ms);
+  try {
+    return await fetch(url, { headers: UA, signal: ctl.signal });
+  } catch (e) {
+    throw new Error(ctl.signal.aborted ? `${new URL(url).hostname}: לא ענה בזמן` : e instanceof Error ? e.message : String(e));
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 async function text(url: string): Promise<string> {
-  const r = await fetch(url, { headers: UA });
+  checkStop();
+  const r = await fetchLimited(url, 45_000);
   if (!r.ok) throw new Error(`${new URL(url).hostname} ${r.status}`);
   return r.text();
 }
@@ -66,42 +104,50 @@ export function safeFileUrl(url: string): boolean {
 const MAX_DOWNLOAD = 60_000_000;
 const MAX_UNPACKED = 200_000_000;
 
-/** Unpack in 64 KB steps with a pause between them, so a large file never freezes the screen. */
-async function gunzipYield(u8: Uint8Array): Promise<Uint8Array> {
-  const parts: Uint8Array[] = [];
-  let total = 0;
-  const g = new Gunzip((chunk) => {
-    total += chunk.length;
-    if (total > MAX_UNPACKED) throw new Error("file too large unpacked");
-    parts.push(chunk);
-  });
-  const STEP = 65536;
-  for (let i = 0; i < u8.length; i += STEP) {
-    g.push(u8.subarray(i, i + STEP), i + STEP >= u8.length);
-    await yieldToUi();
-  }
-  const out = new Uint8Array(total);
-  let at = 0;
-  for (const p of parts) {
-    out.set(p, at);
-    at += p.length;
-  }
-  return out;
-}
-
-/** Download, unpack and decode one transparency file without blocking the screen. */
-async function fileText(url: string): Promise<string> {
-  return bytesToTextAsync(await bytes(url), yieldToUi);
-}
 const safeName = (n: string) => /^[\w.\-]{3,120}$/.test(n);
 
-async function bytes(url: string): Promise<Uint8Array> {
+/** Download one file and stream it: unzip → text → `sink`, a piece at a time. The file is never
+ * held as one big string (Carrefour's promotion file unpacks to tens of MB). */
+async function streamFile(url: string, sink: { pushText(t: string): void }): Promise<void> {
   if (!safeFileUrl(url)) throw new Error(`blocked link ${url.slice(0, 40)}`);
-  const r = await fetch(url, { headers: UA });
+  checkStop();
+  const r = await fetchLimited(url, 180_000);
   if (!r.ok) throw new Error(`download ${r.status}`);
   if (Number(r.headers.get("content-length") || 0) > MAX_DOWNLOAD) throw new Error("file too large");
   const u8 = new Uint8Array(await r.arrayBuffer());
-  return u8[0] === 0x1f && u8[1] === 0x8b ? gunzipYield(u8) : u8;
+  if (u8.length > MAX_DOWNLOAD) throw new Error("file too large");
+  const feeder = new TextFeeder(sink);
+  const pace = pacer();
+  if (u8[0] === 0x1f && u8[1] === 0x8b) {
+    let total = 0;
+    const g = new Gunzip((chunk) => {
+      total += chunk.length;
+      if (total > MAX_UNPACKED) throw new Error("file too large unpacked");
+      feeder.push(chunk);
+    });
+    const STEP = 16384;
+    for (let i = 0; i < u8.length; i += STEP) {
+      checkStop();
+      g.push(u8.subarray(i, i + STEP), i + STEP >= u8.length);
+      await pace();
+    }
+  } else {
+    for (let i = 0; i < u8.length; i += 65536) {
+      checkStop();
+      feeder.push(u8.subarray(i, i + 65536));
+      await pace();
+    }
+  }
+}
+
+async function readStores(url: string): Promise<Record<string, string>[]> {
+  const stores: Record<string, string>[] = [];
+  const scanner = new BlockScanner("Store", (b) => {
+    const f = leafFields(b);
+    if (f.storeid) stores.push(f);
+  });
+  await streamFile(url, { pushText: (t) => scanner.push(t) });
+  return stores;
 }
 
 // --- portals (endpoints as in il-supermarket-scraper) ---------------------------------------
@@ -124,10 +170,21 @@ async function listVictory(): Promise<Listed[]> {
   return out;
 }
 
+/** The text between `start` and the next `end` after the first `marker` (indexOf only). */
+function after(html: string, marker: string, start: string, end: string): string | null {
+  const m = html.indexOf(marker);
+  if (m < 0) return null;
+  const a = html.indexOf(start, m);
+  const b = a < 0 ? -1 : html.indexOf(end, a + start.length);
+  return a < 0 || b < 0 ? null : html.slice(a + start.length, b);
+}
+
 async function listCarrefour(): Promise<Listed[]> {
   const html = await text("https://prices.carrefour.co.il/");
-  const path = html.match(/const path\s*=\s*['"]([^'"]*)['"]/)?.[1] ?? "";
-  const filesJson = html.match(/const files\s*=\s*(\[[\s\S]*?\]);/)?.[1];
+  const pathLine = after(html, "const path", "=", ";") ?? "";
+  const path = pathLine.trim().replace(/^['"]|['"]$/g, "");
+  const list = after(html, "const files", "=", "];");
+  const filesJson = list === null ? null : `${list.trim()}]`;
   if (!filesJson) throw new Error("carrefour: file list not found");
   const files: { name: string }[] = JSON.parse(filesJson);
   if (!/^[\w\-/]*$/.test(path) || path.includes("..")) throw new Error("carrefour: unexpected path");
@@ -147,7 +204,7 @@ async function listHaziHinam(): Promise<Listed[]> {
         } catch {
           break;
         }
-        const rows = [...html.matchAll(/<tr[^>]*>([\s\S]*?)<\/tr>/gi)].map((m) => [...m[1].matchAll(/<td[^>]*>([\s\S]*?)<\/td>/gi)].map((c) => c[1]));
+        const rows = scanBlocks(html, "tr").map((row) => scanBlocks(row, "td"));
         let added = 0;
         for (const cells of rows) {
           if (cells.length < 6) continue;
@@ -191,7 +248,7 @@ export async function collectChain(chainId: string, log: (s: string) => void): P
     log(`${def.name}: ${files.length} קבצים ברשימה`);
     const storesFile = latest(files, "storesfull") ?? latest(files, "stores");
     if (!storesFile) throw new Error("no stores file");
-    const stores = parseStoresXml(await fileText(storesFile.url));
+    const stores = await readStores(storesFile.url);
     const online = onlineStores(stores);
     result.candidates = online.slice(0, 5).map((s) => `${s.storeid} ${s.storename ?? ""}`.trim());
     const pick = online.find((s) => latest(files, "pricefull", s.storeid)) ?? online[0];
@@ -200,15 +257,20 @@ export async function collectChain(chainId: string, log: (s: string) => void): P
     result.storeName = pick.storename;
     const priceFile = latest(files, "pricefull", pick.storeid);
     if (!priceFile) throw new Error(`no PriceFull for store ${pick.storeid}`);
-    const items = await compactItemsXmlAsync(await fileText(priceFile.url), yieldToUi);
+    const ic = new ItemsCollector();
+    await streamFile(priceFile.url, ic);
+    const items = ic.finish();
     if (!items.length) throw new Error("PriceFull had no items");
     const prices = new Map(items.map((i) => [i[0], i[2]] as [string, number]));
     let promos: RawPromo[] = [];
     const promoFile = latest(files, "promofull", pick.storeid);
     if (promoFile) {
       try {
-        promos = await compactPromosXmlAsync(await fileText(promoFile.url), prices, israelDay(0), yieldToUi);
+        const pc = new PromosCollector(prices, israelDay(0));
+        await streamFile(promoFile.url, pc);
+        promos = pc.finish();
       } catch (e) {
+        if (stopRequested) throw e;
         log(`${def.name}: מבצעים לא נקראו (${e instanceof Error ? e.message : e})`);
       }
     }
@@ -229,14 +291,35 @@ export async function collectChain(chainId: string, log: (s: string) => void): P
   }
 }
 
+/** gzip in pieces with pauses (a 2 MB feed would otherwise stop the screen for a moment). */
+async function gzipPaced(data: Uint8Array): Promise<Uint8Array> {
+  const parts: Uint8Array[] = [];
+  const z = new Gzip({ level: 6 }, (chunk) => parts.push(chunk));
+  const pace = pacer();
+  for (let i = 0; i < data.length; i += 65536) {
+    z.push(data.subarray(i, i + 65536), i + 65536 >= data.length);
+    await pace();
+  }
+  const out = new Uint8Array(parts.reduce((n, p) => n + p.length, 0));
+  let at = 0;
+  for (const p of parts) {
+    out.set(p, at);
+    at += p.length;
+  }
+  return out;
+}
+
 export async function uploadFeed(chainId: string, feedJson: string, result: CollectResult, code: string): Promise<string | true> {
-  const body = gzipSync(strToU8(feedJson), { level: 6 });
+  const body = await gzipPaced(strToU8(feedJson));
   const meta = encodeURIComponent(JSON.stringify({ chain: result.chain, storeId: result.storeId, storeName: result.storeName, items: result.items, promos: result.promos, sourceAt: result.sourceAt }));
+  const ctl = new AbortController();
+  const timer = setTimeout(() => ctl.abort(), 120_000);
   const r = await fetch(`${PROXY_BASE}/v1/feed/${chainId}.json`, {
+    signal: ctl.signal,
     method: "PUT",
     headers: { "content-type": "application/octet-stream", "x-sali-upload": code, "x-sali-meta": meta },
     body: body as unknown as BodyInit,
-  });
+  }).finally(() => clearTimeout(timer));
   if (r.ok) return true;
   return r.status === 401 ? "קוד החיבור שגוי" : r.status === 503 ? "קוד החיבור עוד לא הוגדר בשרת" : r.status === 422 ? "הקובץ קטן מדי – לא הועלה" : `שגיאה ${r.status}`;
 }

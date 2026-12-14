@@ -3,7 +3,7 @@ import React from "react";
 import { Platform, Pressable, ScrollView, View } from "react-native";
 import { router } from "expo-router";
 import { ChevronLeft } from "lucide-react-native";
-import { config, formatAge, formatILS, hoursOld } from "@sali/core";
+import { config, coverageOf, formatAge, formatILS, hoursOld } from "@sali/core";
 import { useApp } from "@/state/AppState";
 import { Banner, Card, PrimaryButton, SectionTitle, Separator, T, TextButton } from "@/components/ui";
 import { BotButton } from "@/components/BotButton";
@@ -19,7 +19,7 @@ function dayLabel(offset: number): string {
 export default function ResultsScreen() {
   const c = useColors();
   const insets = useSafeAreaInsets();
-  const { quote, settings, setDeliveryOffset, deliveryDay } = useApp();
+  const { quote, settings, setDeliveryOffset, deliveryDay, address, coverage } = useApp();
 
   if (!quote || !quote.winner) {
     return (
@@ -55,6 +55,20 @@ export default function ResultsScreen() {
           );
         })}
       </View>
+      {(() => {
+        // COV-3: chains not checked for this address stay in, marked; one tap to check them.
+        const unchecked = quote.stores.filter((st) => coverageOf(coverage, st.chainId, address).status === "unknown");
+        if (!unchecked.length) return null;
+        return (
+          <Pressable accessibilityRole="button" onPress={() => router.push(address ? "/coverage" : "/address")}>
+            <Banner tone="warning">
+              {address
+                ? `לא נבדק אם ${unchecked.map((st) => st.name).join(", ")} מגיעות לכתובת שלך. לבדיקה ←`
+                : "אין עדיין כתובת למשלוח, אז לא נבדק אילו רשתות מגיעות אליך. להגדרה ←"}
+            </Banner>
+          </Pressable>
+        );
+      })()}
       <T variant="footnote" color={c.textSecondary}>
         {quote.itemCount} פריטים · מחירים ומבצעים ליום המשלוח ({deliveryDay.split("-").reverse().slice(0, 2).join(".")})
       </T>

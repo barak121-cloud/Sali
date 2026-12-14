@@ -9,6 +9,7 @@ import * as Clipboard from "expo-clipboard";
 import { Check, CircleAlert, CircleX, Loader } from "lucide-react-native";
 import { chainHosts, chainNames, config, formatILS, guard, isSharedBarcode, type BasketItem } from "@sali/core";
 import { forgetSubstitute, loadMemory, rememberSubstitute } from "@/bot/memory";
+import { logProblem } from "@/diag/errorLog";
 import { adapterFor, fillStartUrl, preloadFor } from "@sali/site-scripts";
 import { useApp } from "@/state/AppState";
 import { Banner, Card, PrimaryButton, QtyStepper, Separator, T, TextButton } from "@/components/ui";
@@ -97,7 +98,10 @@ export default function CartFill({ chainId, splitPart = false, saveOnly = false 
     const ms = op === "fill" ? 15 * 60_000 : 60_000;
     return new Promise((resolve) => {
       const timer = setTimeout(() => {
-        if (pending.current.delete(id)) resolve({ type: "error", id, error: "timeout" });
+        if (pending.current.delete(id)) {
+          logProblem(`מילוי ${chainNames[chainId]}`, `${op}: לא ענה בזמן`);
+          resolve({ type: "error", id, error: "timeout" });
+        }
       }, ms);
       pending.current.set(id, (m) => {
         clearTimeout(timer);

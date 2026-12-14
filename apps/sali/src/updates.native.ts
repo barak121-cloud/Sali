@@ -25,3 +25,18 @@ export async function checkAndApplyUpdate(): Promise<string> {
   await Updates.reloadAsync();
   return "מעדכן…";
 }
+
+/** On opening: download a waiting update in the background (applied the next time the app
+ * opens), only when the data policy allows. Never reloads the app while it is in use. */
+export async function backgroundUpdate(allowed: () => Promise<boolean>): Promise<"none" | "downloaded" | "skipped" | "error"> {
+  if (!Updates.isEnabled) return "none";
+  try {
+    if (!(await allowed())) return "skipped";
+    const r = await Updates.checkForUpdateAsync();
+    if (!r.isAvailable) return "none";
+    await Updates.fetchUpdateAsync();
+    return "downloaded";
+  } catch {
+    return "error";
+  }
+}

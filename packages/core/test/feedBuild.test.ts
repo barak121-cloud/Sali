@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { bytesToText, bytesToTextAsync, compactItemsXml, compactItemsXmlAsync, compactPromosXml, compactPromosXmlAsync, onlineStores, parseFileName, parseStoresXml, stampToIso } from "../src/feedBuild.ts";
+import { ItemsCollector, PromosCollector, TextFeeder, bytesToText, bytesToTextAsync, compactItemsXml, compactPromosXml, onlineStores, parseFileName, parseStoresXml, stampToIso } from "../src/feedBuild.ts";
 
 const prices = `<?xml version="1.0" encoding="utf-8"?><Root><Items>
 <Item><ItemCode>7290000000001</ItemCode><ItemName>חלב  3%</ItemName><ManufacturerName>תנובה</ManufacturerName><Quantity>1</Quantity><UnitQty>ליטר</UnitQty><bIsWeighted>0</bIsWeighted><ItemPrice>7.10</ItemPrice><PriceUpdateDate>2026-12-09</PriceUpdateDate></Item>
@@ -138,15 +138,20 @@ test("stampToIso reads file stamps as Israel time, winter and summer", () => {
   assert.equal(stampToIso("nope"), null);
 });
 
-test("the background versions give the same result and hand control back", async () => {
-  let pauses = 0;
-  const pause = async () => {
-    pauses++;
-  };
-  assert.deepEqual(await compactItemsXmlAsync(prices, pause, 1), compactItemsXml(prices));
+test("streaming collectors give the same rows as whole-file parsing, at any chunk size", () => {
   const map = new Map([["A", 21.9], ["B", 20]]);
-  assert.deepEqual(await compactPromosXmlAsync(promos, map, "2026-12-13", pause, 1), compactPromosXml(promos, map, "2026-12-13"));
-  assert.ok(pauses >= 3);
+  for (const size of [1, 7, 64, 1000]) {
+    const items = new ItemsCollector();
+    const promosC = new PromosCollector(map, "2026-12-13");
+    const fi = new TextFeeder(items);
+    const fp = new TextFeeder(promosC);
+    const pb = new TextEncoder().encode(prices);
+    const mb = new TextEncoder().encode(promos);
+    for (let i = 0; i < pb.length; i += size) fi.push(pb.subarray(i, i + size));
+    for (let i = 0; i < mb.length; i += size) fp.push(mb.subarray(i, i + size));
+    assert.deepEqual(items.finish(), compactItemsXml(prices), `items, chunk ${size}`);
+    assert.deepEqual(promosC.finish(), compactPromosXml(promos, map, "2026-12-13"), `promos, chunk ${size}`);
+  }
 });
 
 test("bytesToTextAsync: same text as bytesToText, UTF-8 characters never split, UTF-16 too", async () => {

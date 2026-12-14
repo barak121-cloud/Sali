@@ -3,7 +3,7 @@
     "name": "סלי",
     "slug": "sali",
     "scheme": "sali",
-    "version": "0.2.0",
+    "version": "0.2.1",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
     "userInterfaceStyle": "automatic",
@@ -73,6 +73,9 @@
     },
     "runtimeVersion": {
       "policy": "appVersion"
+    },
+    "updates": {
+      "checkAutomatically": "WIFI_ONLY"
     }
   }
 }

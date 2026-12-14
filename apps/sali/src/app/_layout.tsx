@@ -1,10 +1,49 @@
-import React, { useEffect } from "react";
-import { I18nManager, Platform } from "react-native";
-import { Stack } from "expo-router";
+import React, { useEffect, useState } from "react";
+import { I18nManager, Platform, ScrollView, View } from "react-native";
+import { Stack, router, type ErrorBoundaryProps } from "expo-router";
+import * as Clipboard from "expo-clipboard";
 import { StatusBar } from "expo-status-bar";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 import { AppStateProvider } from "@/state/AppState";
-import { useColors } from "@/theme";
+import { space, useColors } from "@/theme";
+import { PrimaryButton, T, TextButton } from "@/components/ui";
+import { formatLog, installDiagnostics, logProblem, readLog } from "@/diag/errorLog";
+
+installDiagnostics();
+
+/** Any screen that fails to draw shows this instead of a blank or frozen app. */
+export function ErrorBoundary({ error, retry }: ErrorBoundaryProps) {
+  const c = useColors();
+  const [copied, setCopied] = useState(false);
+  useEffect(() => {
+    logProblem("מסך", error);
+  }, [error]);
+  return (
+    <ScrollView contentContainerStyle={{ flexGrow: 1, justifyContent: "center", padding: space.xl, gap: space.m, backgroundColor: c.bgGrouped }}>
+      <T variant="title3">משהו השתבש במסך הזה</T>
+      <T color={c.textSecondary}>הסל וההגדרות שמורים. אפשר לחזור לסל או לנסות שוב.</T>
+      <PrimaryButton
+        title="חזרה לסל"
+        onPress={() => {
+          void retry();
+          router.replace("/");
+        }}
+      />
+      <View style={{ flexDirection: "row", gap: space.l }}>
+        <TextButton title="ניסיון חוזר" onPress={() => void retry()} />
+        <TextButton
+          title={copied ? "הועתק" : "העתקת פרטי התקלה"}
+          onPress={() =>
+            void readLog().then(async (l) => {
+              await Clipboard.setStringAsync(formatLog(l.slice(-20)));
+              setCopied(true);
+            })
+          }
+        />
+      </View>
+    </ScrollView>
+  );
+}
 
 if (Platform.OS !== "web" && !I18nManager.isRTL) {
   // The config plugin forces RTL in the build; this covers the first launch.
@@ -45,6 +84,7 @@ export default function RootLayout() {
           <Stack.Screen name="paste" options={{ title: "הדבקת רשימה" }} />
           <Stack.Screen name="chat" options={{ title: "העוזר של סלי", presentation: "modal" }} />
           <Stack.Screen name="address" options={{ title: "כתובת למשלוח" }} />
+          <Stack.Screen name="coverage" options={{ title: "משלוח לכתובת שלי" }} />
         </Stack>
       </AppStateProvider>
     </SafeAreaProvider>

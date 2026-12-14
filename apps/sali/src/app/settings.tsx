@@ -1,11 +1,14 @@
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import { Platform, ScrollView, Switch, TextInput, View } from "react-native";
 import { router } from "expo-router";
 import Constants from "expo-constants";
 import { chainNames, config, formatAddress, formatAge, hoursOld } from "@sali/core";
 import { useApp } from "@/state/AppState";
 import { checkAndApplyUpdate, updatesInfo } from "@/updates";
+import { getCellularChoice, setCellularChoice, type CellularChoice } from "@/net/dataPolicy";
+import { clearLog, formatLog, onLogChange, readLog, type DiagEntry } from "@/diag/errorLog";
+import * as Clipboard from "expo-clipboard";
 import { Banner, Card, SectionTitle, Separator, T, TextButton } from "@/components/ui";
 import { space, type, useColors, webNoOutline } from "@/theme";
 
@@ -38,7 +41,18 @@ function MoneyField({ label, value, onCommit }: { label: string; value: number; 
 export default function SettingsScreen() {
   const c = useColors();
   const insets = useSafeAreaInsets();
-  const { settings, setTerms, setClub, feedIndex, feedStatus, feedError, refreshFeeds, collectNow, collecting, collectLog, uploadCode, setUploadCode, address } = useApp();
+  const { settings, setTerms, setClub, feedIndex, feedStatus, feedError, refreshFeeds, collectNow, stopCollect, collecting, collectLog, uploadCode, setUploadCode, address } = useApp();
+  const [cellular, setCellular] = useState<CellularChoice>("ask");
+  useEffect(() => {
+    void getCellularChoice().then(setCellular);
+  }, []);
+  const [diag, setDiag] = useState<DiagEntry[]>([]);
+  const [diagCopied, setDiagCopied] = useState(false);
+  useEffect(() => {
+    const load = () => void readLog().then(setDiag);
+    load();
+    return onLogChange(load);
+  }, []);
   const [codeDraft, setCodeDraft] = useState<string | null>(null);
   const [updateMsg, setUpdateMsg] = useState<string>();
 
@@ -53,7 +67,10 @@ export default function SettingsScreen() {
             {address.source === "gps" ? " · מולאה לפי המיקום" : ""}
           </T>
         )}
-        <TextButton title={address ? "שינוי" : "הגדרה"} onPress={() => router.push("/address")} />
+        <View style={{ flexDirection: "row", gap: space.l }}>
+          <TextButton title={address ? "שינוי" : "הגדרה"} onPress={() => router.push("/address")} />
+          {address && <TextButton title="אילו רשתות מגיעות" onPress={() => router.push("/coverage")} />}
+        </View>
       </Card>
 
       <SectionTitle>תנאי משלוח (בדקו מול האתר ועדכנו)</SectionTitle>
@@ -105,6 +122,36 @@ export default function SettingsScreen() {
         <TextButton title={feedStatus === "loading" ? "טוען…" : "רענון מחירים"} onPress={() => void refreshFeeds(true)} />
       </View>
 
+      {Platform.OS === "android" && (
+        <>
+          <SectionTitle>הורדות בגלישה סלולרית</SectionTitle>
+          <Card style={{ marginHorizontal: space.l, padding: space.l, gap: space.s }}>
+            <T variant="subheadline" color={c.textSecondary}>
+              עדכון מחירים ועדכוני אפליקציה אוטומטיים, כשאין Wi‑Fi:
+            </T>
+            <View style={{ flexDirection: "row", gap: space.l, flexWrap: "wrap" }}>
+              {(
+                [
+                  ["no", "רק ב‑Wi‑Fi"],
+                  ["yes", "גם בסלולר"],
+                  ["ask", "לשאול אותי"],
+                ] as const
+              ).map(([v, label]) => (
+                <TextButton
+                  key={v}
+                  title={cellular === v ? `✓ ${label}` : label}
+                  color={cellular === v ? c.tint : c.textSecondary}
+                  onPress={() => {
+                    setCellular(v);
+                    void setCellularChoice(v);
+                  }}
+                />
+              ))}
+            </View>
+          </Card>
+        </>
+      )}
+
       <SectionTitle>ויקטורי, קרפור וחצי חינם</SectionTitle>
       <View style={{ marginHorizontal: space.l, gap: space.s }}>
         <T variant="subheadline" color={c.textSecondary}>
@@ -132,9 +179,18 @@ export default function SettingsScreen() {
               </View>
             </Card>
             <T variant="footnote" color={c.textSecondary}>
-              נאסף לבד בפתיחת האפליקציה, כשהמחירים בני יותר מ-{config.autoCollectHours} שעות.
+              נאסף לבד בפתיחת האפליקציה, כשהמחירים בני יותר מ-{config.autoCollectHours} שעות. אפשר לעבור למסכים אחרים בזמן האיסוף.
             </T>
-            <TextButton title={collecting ? "אוסף… (יכול לקחת כמה דקות)" : "איסוף מחירים עכשיו"} onPress={() => void collectNow()} />
+            {collecting ? (
+              <View style={{ flexDirection: "row", alignItems: "center", gap: space.l }}>
+                <T style={{ flex: 1 }} color={c.textSecondary}>
+                  אוסף… (יכול לקחת כמה דקות)
+                </T>
+                <TextButton title="עצירה" color={c.critical} onPress={stopCollect} />
+              </View>
+            ) : (
+              <TextButton title="איסוף מחירים עכשיו" onPress={() => void collectNow()} />
+            )}
             {collectLog.map((l, i) => (
               <T key={i} variant="footnote" color={c.textSecondary}>
                 {l}
@@ -143,6 +199,30 @@ export default function SettingsScreen() {
           </>
         )}
       </View>
+
+      <SectionTitle>יומן תקלות</SectionTitle>
+      <Card style={{ marginHorizontal: space.l, padding: space.l, gap: space.s }}>
+        <T variant="subheadline" color={c.textSecondary}>
+          {diag.length
+            ? `${diag.length} רישומים ב-14 הימים האחרונים. האחרון: ${diag[diag.length - 1].where} · ${diag[diag.length - 1].msg.slice(0, 80)}`
+            : "אין תקלות רשומות."}{" "}
+          היומן נשמר רק בטלפון, בלי פרטים אישיים.
+        </T>
+        {diag.length > 0 && (
+          <View style={{ flexDirection: "row", gap: space.l }}>
+            <TextButton
+              title={diagCopied ? "הועתק" : "העתקת היומן"}
+              onPress={() =>
+                void Clipboard.setStringAsync(formatLog(diag)).then(() => {
+                  setDiagCopied(true);
+                  setTimeout(() => setDiagCopied(false), 2000);
+                })
+              }
+            />
+            <TextButton title="ניקוי" color={c.textSecondary} onPress={() => void clearLog()} />
+          </View>
+        )}
+      </Card>
 
       <SectionTitle>פרטיות</SectionTitle>
       <T variant="subheadline" color={c.textSecondary} style={{ marginHorizontal: space.l }}>

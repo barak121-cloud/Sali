@@ -20,6 +20,8 @@ export interface Env {
   FEEDS?: DurableObjectNamespaceLike; // binding: prices collected by the Android phone in Israel
   DAILY_CALL_CAP?: string; // var: Messages API calls per device per day (one bot message can take several)
   DAILY_MESSAGE_CAP?: string; // var: bot messages per device per day (rule 4), counted by the x-sali-turn header
+  GH_DISPATCH_TOKEN?: string; // secret: fine-grained GitHub token, Actions read/write on the Sali repo only
+  GH_REPO?: string; // var: "owner/repo" of the price feed workflow
 }
 
 // Minimal shapes so the handler can be tested without the Workers runtime types.
@@ -121,9 +123,11 @@ export async function handle(req: Request, env: Env, doFetch: FetchLike = fetch)
 
   if (req.method === "OPTIONS") return new Response(null, { status: 204, headers: cors(env) });
   if (req.method === "GET" && url.pathname === "/health") {
+    const lastDispatch = env.FEEDS ? await (await env.FEEDS.get(env.FEEDS.idFromName("feeds")).fetch(new Request("https://internal/internal/dispatch"))).json().catch(() => null) : null;
     return json(200, {
       ok: true, version: VERSION, keyConfigured: Boolean(env.ANTHROPIC_API_KEY),
       feedStore: Boolean(env.FEEDS), uploadCodeConfigured: Boolean(env.FEED_UPLOAD_CODE),
+      dispatchConfigured: Boolean(env.GH_DISPATCH_TOKEN), lastDispatch,
     }, env);
   }
   if (url.pathname.startsWith("/v1/feed/")) return feedRoute(req, url, env);
@@ -200,6 +204,13 @@ export class FeedStore {
   async fetch(req: Request): Promise<Response> {
     const url = new URL(req.url);
     const st = this.ctx.storage;
+    if (url.pathname === "/internal/dispatch") {
+      if (req.method === "POST") {
+        await st.put("dispatch", await req.json());
+        return new Response("{}");
+      }
+      return new Response(JSON.stringify((await st.get("dispatch")) ?? null), { headers: { "content-type": "application/json" } });
+    }
     if (req.method === "POST" && url.pathname === "/internal/cap") {
       // Daily calls per device hash; yesterday's counts are dropped on the first call of a new day.
       // A new turn id = a new bot message; calls with the same id are the tool rounds of one message.
@@ -272,8 +283,38 @@ export class FeedStore {
   }
 }
 
+/** GitHub's own schedule never fired for this repository (Dec 2026), so Cloudflare's cron starts
+ * the price-feed workflow instead (decision 2026-12-14). Needs GH_DISPATCH_TOKEN. */
+export async function dispatchPriceFeed(env: Env, doFetch: FetchLike = fetch): Promise<{ at: string; status: number | string }> {
+  const at = new Date().toISOString();
+  if (!env.GH_DISPATCH_TOKEN) return { at, status: "no-token" };
+  const repo = env.GH_REPO || "barak121-cloud/Sali";
+  try {
+    const r = await doFetch(`https://api.github.com/repos/${repo}/actions/workflows/price-feed.yml/dispatches`, {
+      method: "POST",
+      headers: {
+        authorization: `Bearer ${env.GH_DISPATCH_TOKEN}`,
+        accept: "application/vnd.github+json",
+        "x-github-api-version": "2022-11-28",
+        "user-agent": "sali-proxy",
+        "content-type": "application/json",
+      },
+      body: JSON.stringify({ ref: "main" }),
+    });
+    return { at, status: r.status };
+  } catch (e) {
+    return { at, status: e instanceof Error ? e.message.slice(0, 80) : "error" };
+  }
+}
+
 export default {
   fetch(req: Request, env: Env): Promise<Response> {
     return handle(req, env);
+  },
+  async scheduled(_event: unknown, env: Env): Promise<void> {
+    const res = await dispatchPriceFeed(env);
+    if (env.FEEDS) {
+      await env.FEEDS.get(env.FEEDS.idFromName("feeds")).fetch(new Request("https://internal/internal/dispatch", { method: "POST", body: JSON.stringify(res) }));
+    }
   },
 };

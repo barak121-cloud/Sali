@@ -21,6 +21,10 @@ import {
   type CatalogType,
   type ChainTerms,
   type DeliveryAddress,
+  type CoverageState,
+  type CoverageStatus,
+  coverageOf,
+  setCoverage,
   type FeedIndex,
   type QuoteResult,
   type SearchHit,
@@ -28,7 +32,10 @@ import {
   type StoreFeed,
 } from "@sali/core";
 import { kv, requestPersistence } from "@/storage/kv";
-import { COLLECT_CHAINS, PROXY_BASE, collectChain, collectorAvailable, uploadFeed, type CollectResult } from "@/collector/collect";
+import { COLLECT_CHAINS, PROXY_BASE, collectChain, collectorAvailable, resetStop, stopCollection, uploadFeed, type CollectResult } from "@/collector/collect";
+import { connection, mayDownloadNow } from "@/net/dataPolicy";
+import { backgroundUpdate } from "@/updates";
+import { logProblem, setActivity } from "@/diag/errorLog";
 import { getConnectionCode, setConnectionCode } from "@/storage/secret";
 
 type FeedStatus = "idle" | "loading" | "error";
@@ -64,6 +71,8 @@ interface AppState {
   refreshFeeds: (force?: boolean) => Promise<void>;
   /** Android: collect Victory, Carrefour and Hazi Hinam on the phone (and upload with the code). */
   collectNow: (opts?: { auto?: boolean }) => Promise<void>;
+  /** Stop a running collection at its next step. */
+  stopCollect: () => void;
   collecting: boolean;
   /** The current collection was started by opening the app (shown as a quiet line). */
   collectingAuto: boolean;
@@ -73,6 +82,9 @@ interface AppState {
   setUploadCode: (code: string) => void;
   /** The cart-fill screen is open: the automatic price collection waits. */
   setFillActive: (active: boolean) => void;
+  /** Which chains deliver to the saved address (COV-3); "no" leaves the comparison. */
+  coverage: CoverageState | null;
+  setChainCoverage: (chainId: string, status: CoverageStatus) => void;
   /** Delivery address, on this phone only (null = not set). */
   address: DeliveryAddress | null;
   setAddress: (a: DeliveryAddress | null) => void;
@@ -88,6 +100,17 @@ const defaultSettings: Settings = {
 };
 
 const REFRESH_AFTER_MS = 60 * 60 * 1000;
+
+/** Every download has a time limit, so a stalled connection never leaves a screen waiting. */
+async function fetchLimited(url: string, init: RequestInit = {}, ms = 60_000): Promise<Response> {
+  const ctl = new AbortController();
+  const timer = setTimeout(() => ctl.abort(), ms);
+  try {
+    return await fetch(url, { ...init, signal: ctl.signal });
+  } finally {
+    clearTimeout(timer);
+  }
+}
 const ADDRESS_KEY = "address.v1";
 
 function newId(): string {
@@ -111,7 +134,7 @@ export function AppStateProvider({ children }: { children: React.ReactNode }) {
     setFeedError(undefined);
     try {
       const cachedIndex = await readJson<FeedIndex | null>(kv, KEYS.feedIndex, null);
-      const res = await fetch(`${FEED_BASE_URL}/index.json`, { cache: "no-store" });
+      const res = await fetchLimited(`${FEED_BASE_URL}/index.json`, { cache: "no-store" });
       if (!res.ok) throw new Error(`index ${res.status}`);
       const index = (await res.json()) as FeedIndex;
       const next: StoreFeed[] = [];
@@ -121,7 +144,7 @@ export function AppStateProvider({ children }: { children: React.ReactNode }) {
         const cachedRaw = force || cachedStore?.updatedAt !== s.updatedAt ? null : await kv.get(KEYS.feed(s.chainId));
         let feed = cachedRaw ? parseFeedText(cachedRaw) : null;
         if (!feed) {
-          const r = await fetch(`${FEED_BASE_URL}/${s.chainId}.json`);
+          const r = await fetchLimited(`${FEED_BASE_URL}/${s.chainId}.json`);
           if (!r.ok) continue;
           const raw = await r.text();
           // Saved only after it parses as a feed, so a bad download can never block the next start.
@@ -133,7 +156,7 @@ export function AppStateProvider({ children }: { children: React.ReactNode }) {
       }
       // Chains collected by the Android phone in Israel, shared through the proxy.
       try {
-        const pr = await fetch(`${PROXY_BASE}/v1/feed/index.json`, { cache: "no-store" });
+        const pr = await fetchLimited(`${PROXY_BASE}/v1/feed/index.json`, { cache: "no-store" });
         if (pr.ok) {
           const pIndex = (await pr.json()) as FeedIndex;
           const local = await readJson<FeedIndex["stores"]>(kv, "feed.local.index", []);
@@ -145,7 +168,7 @@ export function AppStateProvider({ children }: { children: React.ReactNode }) {
             else if (!force && cachedStore?.updatedAt === s.updatedAt) raw = await kv.get(KEYS.feed(s.chainId));
             let feed = raw ? parseFeedText(raw) : null;
             if (!feed) {
-              const r = await fetch(`${PROXY_BASE}/v1/feed/${s.chainId}.json`);
+              const r = await fetchLimited(`${PROXY_BASE}/v1/feed/${s.chainId}.json`);
               if (!r.ok) continue;
               raw = await r.text();
               feed = parseFeedText(raw);
@@ -175,6 +198,7 @@ export function AppStateProvider({ children }: { children: React.ReactNode }) {
       if (next.length) setFeeds(next);
       setFeedStatus("idle");
     } catch (e) {
+      logProblem("רענון מחירים", e);
       setFeedStatus("error");
       setFeedError(e instanceof Error ? e.message : String(e));
     } finally {
@@ -270,6 +294,21 @@ export function AppStateProvider({ children }: { children: React.ReactNode }) {
   const deliveryDay = israelDay(settings.deliveryOffset ?? 1);
 
   const [address, setAddressState] = useState<DeliveryAddress | null>(null);
+  const [coverage, setCoverageState] = useState<CoverageState | null>(null);
+  useEffect(() => {
+    void readJson<CoverageState | null>(kv, "coverage.v1", null).then(setCoverageState, () => {});
+  }, []);
+  const addressRef = useRef<DeliveryAddress | null>(null);
+  addressRef.current = address;
+  const setChainCoverage = useCallback((chainId: string, status: CoverageStatus) => {
+    const a = addressRef.current;
+    if (!a) return;
+    setCoverageState((prev) => {
+      const next = setCoverage(prev, a, chainId, status, "user");
+      void writeJson(kv, "coverage.v1", next);
+      return next;
+    });
+  }, []);
   const setAddress = useCallback((a: DeliveryAddress | null) => {
     setAddressState(a);
     if (a) void writeJson(kv, ADDRESS_KEY, a);
@@ -298,6 +337,7 @@ export function AppStateProvider({ children }: { children: React.ReactNode }) {
   const collectNow = useCallback(async (opts?: { auto?: boolean }) => {
     if (collectingRef.current) return;
     collectingRef.current = true;
+    resetStop();
     // Written before starting: a run that is killed or fails is not retried on every opening.
     await kv.set("collect.attemptAt", String(Date.now()));
     setCollecting(true);
@@ -308,7 +348,13 @@ export function AppStateProvider({ children }: { children: React.ReactNode }) {
     const code = await getConnectionCode().catch(() => "");
     try {
       for (const chainId of Object.keys(COLLECT_CHAINS)) {
+        setActivity(`איסוף ${COLLECT_CHAINS[chainId].name}`);
         const { result, feedJson } = await collectChain(chainId, log);
+        if (result.error && result.error !== "נעצר") logProblem(`איסוף ${result.chain}`, result.error);
+        if (result.error === "נעצר") {
+          log("האיסוף נעצר");
+          break;
+        }
         if (feedJson) {
           await kv.set(KEYS.feed(chainId), feedJson);
           const local = (await readJson<FeedIndex["stores"]>(kv, "feed.local.index", [])).filter((x) => x.chainId !== chainId);
@@ -328,9 +374,13 @@ export function AppStateProvider({ children }: { children: React.ReactNode }) {
       }
       // A run where every chain failed (no network) is tried again on the next opening.
       if (results.some((r) => r.ok)) await kv.set("collect.lastAt", String(Date.now()));
-      while (loading.current) await new Promise((r) => setTimeout(r, 500));
+      // Wait for a feed refresh that is already running (at most a minute), then refresh.
+      for (let i = 0; loading.current && i < 120; i++) await new Promise((r) => setTimeout(r, 500));
       await refreshFeeds(false);
+    } catch (e) {
+      logProblem("איסוף מחירים", e);
     } finally {
+      setActivity("");
       collectingRef.current = false;
       setCollecting(false);
       setCollectingAuto(false);
@@ -339,6 +389,15 @@ export function AppStateProvider({ children }: { children: React.ReactNode }) {
 
   // Opening the app (or coming back to it) collects Victory, Carrefour and Hazi Hinam again
   // when their prices are older than config.autoCollectHours. Android only, in the background.
+  // App updates: on Wi‑Fi the system downloads them by itself (updates.checkAutomatically
+  // WIFI_ONLY); on mobile data only if the user allowed it. Applied the next time the app opens.
+  useEffect(() => {
+    if (!ready || Platform.OS !== "android") return;
+    void connection().then((c) => {
+      if (c === "cellular") void backgroundUpdate(mayDownloadNow);
+    });
+  }, [ready]);
+
   useEffect(() => {
     if (!ready || !collectorAvailable || Platform.OS !== "android") return;
     let timer: ReturnType<typeof setTimeout> | undefined;
@@ -349,6 +408,8 @@ export function AppStateProvider({ children }: { children: React.ReactNode }) {
       // After an attempt that did not finish well, wait an hour before the next automatic one.
       const attempt = Number((await kv.get("collect.attemptAt")) ?? 0);
       if (attempt > last && Date.now() - attempt < 3600_000) return;
+      // Wi‑Fi, or mobile data if the user allowed it (asked once).
+      if (!(await mayDownloadNow())) return;
       clearTimeout(timer);
       // A short wait lets the basket screen draw first.
       timer = setTimeout(() => {
@@ -451,6 +512,8 @@ export function AppStateProvider({ children }: { children: React.ReactNode }) {
     if (!feeds.length || !basket.some((b) => b.qty > 0)) return null;
     const stores = feeds
       .filter((f) => settings.enabledChains.includes(f.chainId))
+      // COV-3: a chain the user marked as not delivering to his address is left out.
+      .filter((f) => coverageOf(coverage, f.chainId, address).status !== "no")
       .map((f) => ({
         chainId: f.chainId,
         name: chainNames[f.chainId] ?? f.chainId,
@@ -460,12 +523,12 @@ export function AppStateProvider({ children }: { children: React.ReactNode }) {
         typeItems: catalog?.byStore.get(f.chainId),
       }));
     return quoteBasket(basket, stores, { day: deliveryDay });
-  }, [basket, feeds, settings, deliveryDay, catalog]);
+  }, [basket, feeds, settings, deliveryDay, catalog, coverage, address]);
 
   const value: AppState = {
     ready, basket, settings, feeds, feedIndex, feedStatus, feedError, getSearchIndex, quote,
     addFromHit, catalog, addProduct, addType, setItemQty: setQty, setQty, removeItem, restoreItem, replaceBasket, saveCartAsBasket, setTerms, setClub, setDeliveryOffset, deliveryDay, refreshFeeds,
-    collectNow, collecting, collectingAuto, collectLog, collectResults, uploadCode, setUploadCode, address, setAddress, setFillActive,
+    collectNow, stopCollect: stopCollection, collecting, collectingAuto, collectLog, collectResults, uploadCode, setUploadCode, address, setAddress, setFillActive, coverage, setChainCoverage,
   };
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
 }
