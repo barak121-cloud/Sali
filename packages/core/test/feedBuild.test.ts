@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { bytesToText, compactItemsXml, compactPromosXml, onlineStores, parseFileName, parseStoresXml, stampToIso } from "../src/feedBuild.ts";
+import { bytesToText, compactItemsXml, compactItemsXmlAsync, compactPromosXml, compactPromosXmlAsync, onlineStores, parseFileName, parseStoresXml, stampToIso } from "../src/feedBuild.ts";
 
 const prices = `<?xml version="1.0" encoding="utf-8"?><Root><Items>
 <Item><ItemCode>7290000000001</ItemCode><ItemName>חלב  3%</ItemName><ManufacturerName>תנובה</ManufacturerName><Quantity>1</Quantity><UnitQty>ליטר</UnitQty><bIsWeighted>0</bIsWeighted><ItemPrice>7.10</ItemPrice><PriceUpdateDate>2026-12-09</PriceUpdateDate></Item>
@@ -136,4 +136,15 @@ test("stampToIso reads file stamps as Israel time, winter and summer", () => {
   assert.equal(stampToIso("202612130520"), "2026-12-13T03:20:00.000Z");
   assert.equal(stampToIso("202607011200"), "2026-07-01T09:00:00.000Z");
   assert.equal(stampToIso("nope"), null);
+});
+
+test("the background versions give the same result and hand control back", async () => {
+  let pauses = 0;
+  const pause = async () => {
+    pauses++;
+  };
+  assert.deepEqual(await compactItemsXmlAsync(prices, pause, 1), compactItemsXml(prices));
+  const map = new Map([["A", 21.9], ["B", 20]]);
+  assert.deepEqual(await compactPromosXmlAsync(promos, map, "2026-12-13", pause, 1), compactPromosXml(promos, map, "2026-12-13"));
+  assert.ok(pauses >= 3);
 });

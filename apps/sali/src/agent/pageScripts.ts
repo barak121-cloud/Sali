@@ -20,7 +20,7 @@ export function pageGuardScript(): string {
     var label = labelOf(el).slice(0,80);
     if (label && blocked(label)) {
       e.preventDefault(); e.stopPropagation(); e.stopImmediatePropagation();
-      window.ReactNativeWebView && window.ReactNativeWebView.postMessage(JSON.stringify({type:'blocked', label: label}));
+      window.ReactNativeWebView && window.ReactNativeWebView.postMessage(JSON.stringify({type:'blocked', label: label, n: window.__saliNonce}));
     }
   }, true);
 })(); true;`;

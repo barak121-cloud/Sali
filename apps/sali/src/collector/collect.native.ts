@@ -3,15 +3,18 @@
 // so the iPhone gets the same prices. Public price data only; nothing personal is sent.
 import { gunzipSync, gzipSync, strToU8 } from "fflate";
 import {
+  PAYMENT_HOSTS,
   bytesToText,
-  compactItemsXml,
-  compactPromosXml,
+  chainHosts,
+  compactItemsXmlAsync,
+  compactPromosXmlAsync,
   israelDay,
   onlineStores,
   parseFileName,
   parseStoresXml,
   stampToIso,
   type FeedIndexStore,
+  type RawPromo,
 } from "@sali/core";
 
 export const PROXY_BASE = "https://sali.barak121.workers.dev";
@@ -28,6 +31,9 @@ export interface CollectResult extends FeedIndexStore {
   candidates?: string[];
 }
 
+/** Lets taps and scrolling through between chunks of a large file. */
+const yieldToUi = () => new Promise<void>((r) => setTimeout(r, 0));
+
 const UA = { "User-Agent": "Mozilla/5.0 (Linux; Android 14) Sali/0.1", Accept: "*/*" };
 
 async function text(url: string): Promise<string> {
@@ -36,9 +42,31 @@ async function text(url: string): Promise<string> {
   return r.text();
 }
 
+/** File links come from the portals' own pages. Only https, and never a shopping or payment
+ * site: the phone's network stack shares cookies with the cart-fill browser, so a link to a
+ * store site would carry the user's login. */
+export function safeFileUrl(url: string): boolean {
+  let u: URL;
+  try {
+    u = new URL(url);
+  } catch {
+    return false;
+  }
+  if (u.protocol !== "https:" || u.username || u.password) return false;
+  const host = u.hostname.toLowerCase();
+  if (/^[\d.]+$/.test(host) || host === "localhost" || host.includes(":")) return false;
+  if (PAYMENT_HOSTS.test(host)) return false;
+  return !Object.values(chainHosts).some((hosts) => hosts.some((h) => host === h || host.endsWith(`.${h}`)));
+}
+
+const MAX_DOWNLOAD = 60_000_000;
+const safeName = (n: string) => /^[\w.\-]{3,120}$/.test(n);
+
 async function bytes(url: string): Promise<Uint8Array> {
+  if (!safeFileUrl(url)) throw new Error(`blocked link ${url.slice(0, 40)}`);
   const r = await fetch(url, { headers: UA });
   if (!r.ok) throw new Error(`download ${r.status}`);
+  if (Number(r.headers.get("content-length") || 0) > MAX_DOWNLOAD) throw new Error("file too large");
   const u8 = new Uint8Array(await r.arrayBuffer());
   return u8[0] === 0x1f && u8[1] === 0x8b ? gunzipSync(u8) : u8;
 }
@@ -53,8 +81,8 @@ async function listVictory(): Promise<Listed[]> {
     try {
       const j = JSON.parse(await text(`https://laibcatalog.co.il/webapi/api/getfiles?edi=${edi}`));
       for (const e of Array.isArray(j) ? j : []) {
-        const name = e.fileName ?? e.filename ?? e.name;
-        if (name) out.push({ name, url: `https://laibcatalog.co.il/webapi/${edi}/${name}` });
+        const name = String(e.fileName ?? e.filename ?? e.name ?? "");
+        if (safeName(name)) out.push({ name, url: `https://laibcatalog.co.il/webapi/${edi}/${encodeURIComponent(name)}` });
       }
     } catch {
       /* try the next sub-chain */
@@ -69,7 +97,10 @@ async function listCarrefour(): Promise<Listed[]> {
   const filesJson = html.match(/const files\s*=\s*(\[[\s\S]*?\]);/)?.[1];
   if (!filesJson) throw new Error("carrefour: file list not found");
   const files: { name: string }[] = JSON.parse(filesJson);
-  return files.map((f) => ({ name: f.name, url: `https://prices.carrefour.co.il/${path ? path + "/" : ""}${f.name}` }));
+  if (!/^[\w\-/]*$/.test(path) || path.includes("..")) throw new Error("carrefour: unexpected path");
+  return files
+    .filter((f) => safeName(String(f.name)))
+    .map((f) => ({ name: f.name, url: `https://prices.carrefour.co.il/${path ? path + "/" : ""}${encodeURIComponent(f.name)}` }));
 }
 
 async function listHaziHinam(): Promise<Listed[]> {
@@ -136,14 +167,14 @@ export async function collectChain(chainId: string, log: (s: string) => void): P
     result.storeName = pick.storename;
     const priceFile = latest(files, "pricefull", pick.storeid);
     if (!priceFile) throw new Error(`no PriceFull for store ${pick.storeid}`);
-    const items = compactItemsXml(bytesToText(await bytes(priceFile.url)));
+    const items = await compactItemsXmlAsync(bytesToText(await bytes(priceFile.url)), yieldToUi);
     if (!items.length) throw new Error("PriceFull had no items");
     const prices = new Map(items.map((i) => [i[0], i[2]] as [string, number]));
-    let promos: ReturnType<typeof compactPromosXml> = [];
+    let promos: RawPromo[] = [];
     const promoFile = latest(files, "promofull", pick.storeid);
     if (promoFile) {
       try {
-        promos = compactPromosXml(bytesToText(await bytes(promoFile.url)), prices, israelDay(0));
+        promos = await compactPromosXmlAsync(bytesToText(await bytes(promoFile.url)), prices, israelDay(0), yieldToUi);
       } catch (e) {
         log(`${def.name}: מבצעים לא נקראו (${e instanceof Error ? e.message : e})`);
       }

@@ -13,6 +13,8 @@ export const config = {
   cartToleranceIls: 10,
   /** Search: results shown. */
   searchLimit: 40,
+  /** Android: on opening the app, collect the phone-collected chains again when older than this. */
+  autoCollectHours: 6,
 } as const;
 
 /** Delivery terms per chain. Editable in Settings; these are starting values. */

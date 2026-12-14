@@ -74,6 +74,11 @@ export default function CartFill({ chainId, splitPart = false, saveOnly = false 
     setLog((l) => [...l, `${s}s ${line}`]);
   };
 
+  // Session nonce for the page bridge (see onMessage). Not secret from the chain's own page,
+  // only from cross-origin iframes, which cannot read the main frame's variables.
+  const nonce = useRef(`${Math.random().toString(36).slice(2)}${Date.now().toString(36)}${Math.random().toString(36).slice(2)}`).current;
+  const nonceJs = `window.__saliNonce=${JSON.stringify(nonce)};`;
+
   function send(op: string, args: object = {}): Promise<any> {
     const id = seq.current++;
     return new Promise((resolve) => {
@@ -89,6 +94,9 @@ export default function CartFill({ chainId, splitPart = false, saveOnly = false 
     } catch {
       return;
     }
+    // Only messages from Sali's own scripts in the main frame carry this session's nonce;
+    // anything an iframe (ads, widgets) posts through the bridge is ignored.
+    if (!m || m.n !== nonce) return;
     if (m.type === "blocked") {
       setNotice("סלי לא לוחץ על תשלום, אישור הזמנה או הגדרות חשבון. את זה עושים באתר או באפליקציה של הרשת.");
       return;
@@ -537,11 +545,11 @@ export default function CartFill({ chainId, splitPart = false, saveOnly = false 
           sharedCookiesEnabled
           thirdPartyCookiesEnabled={false}
           setSupportMultipleWindows={false}
-          injectedJavaScriptBeforeContentLoaded={pageGuardScript() + "\n" + preloadFor(chainId)}
+          injectedJavaScriptBeforeContentLoaded={nonceJs + pageGuardScript() + "\n" + preloadFor(chainId)}
           onMessage={onMessage}
           onLoadEnd={() => {
             const js = adapterFor(chainId);
-            if (js) web.current?.injectJavaScript(js);
+            if (js) web.current?.injectJavaScript(nonceJs + js);
           }}
           onShouldStartLoadWithRequest={(req: { url: string; isTopFrame?: boolean }) => {
             if (!req.url.startsWith("http")) return false;

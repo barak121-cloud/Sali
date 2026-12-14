@@ -62,22 +62,39 @@ export function onlineStores(stores: Record<string, string>[]): Record<string, s
     .map((x) => x.s);
 }
 
+function addItemRow(best: Map<string, { updated: string; row: RawItem }>, b: string): void {
+  const r = leafFields(b);
+  const code = (r.itemcode ?? "").trim();
+  const name = (r.itemname ?? r.itemnm ?? "").split(/\s+/).join(" ").trim();
+  const price = num(r.itemprice);
+  if (!code || !name || !price || price <= 0) return;
+  let maker = (r.manufacturername ?? r.manufacturename ?? "").split(/\s+/).join(" ").trim();
+  if (["לא ידוע", "כללי", "unknown"].includes(maker)) maker = "";
+  const row: RawItem = [code, name, price, num(r.quantity), (r.unitqty ?? r.unitofmeasure ?? "").trim(), maker, r.bisweighted?.trim() === "1" ? 1 : 0];
+  const updated = (r.priceupdatedate ?? r.priceupdatetime ?? "").trim();
+  const prev = best.get(code);
+  if (!prev || updated >= prev.updated) best.set(code, { updated, row });
+}
+
+const sortedRows = (best: Map<string, { updated: string; row: RawItem }>): RawItem[] =>
+  [...best.values()].map((v) => v.row).sort((a, b) => (a[0] < b[0] ? -1 : 1));
+
 export function compactItemsXml(xml: string): RawItem[] {
   const best = new Map<string, { updated: string; row: RawItem }>();
-  for (const b of blocks(xml, "Item")) {
-    const r = leafFields(b);
-    const code = (r.itemcode ?? "").trim();
-    const name = (r.itemname ?? r.itemnm ?? "").split(/\s+/).join(" ").trim();
-    const price = num(r.itemprice);
-    if (!code || !name || !price || price <= 0) continue;
-    let maker = (r.manufacturername ?? r.manufacturename ?? "").split(/\s+/).join(" ").trim();
-    if (["לא ידוע", "כללי", "unknown"].includes(maker)) maker = "";
-    const row: RawItem = [code, name, price, num(r.quantity), (r.unitqty ?? r.unitofmeasure ?? "").trim(), maker, r.bisweighted?.trim() === "1" ? 1 : 0];
-    const updated = (r.priceupdatedate ?? r.priceupdatetime ?? "").trim();
-    const prev = best.get(code);
-    if (!prev || updated >= prev.updated) best.set(code, { updated, row });
+  for (const b of blocks(xml, "Item")) addItemRow(best, b);
+  return sortedRows(best);
+}
+
+/** Same as compactItemsXml, but hands control back every `every` items so the phone's
+ * screen keeps responding while a large price file is read in the background. */
+export async function compactItemsXmlAsync(xml: string, pause: () => Promise<void>, every = 400): Promise<RawItem[]> {
+  const best = new Map<string, { updated: string; row: RawItem }>();
+  const list = blocks(xml, "Item");
+  for (let i = 0; i < list.length; i++) {
+    addItemRow(best, list[i]);
+    if (i % every === every - 1) await pause();
   }
-  return [...best.values()].map((v) => v.row).sort((a, b) => (a[0] < b[0] ? -1 : 1));
+  return sortedRows(best);
 }
 
 function promoDate(f: Record<string, string>, which: "start" | "end"): string | null {
@@ -117,52 +134,69 @@ export function setPrice(dp: number, q: number, f: Record<string, string>, full:
 }
 
 /** Promotions the quote engine evaluates; same output as build_feed.compact_promos. */
+function promoRow(b: string, prices: Map<string, number>, today: string): RawPromo | null {
+  // Most chains: <Item>; Hazi Hinam: <PromotionItem> with the reward fields inside it.
+  const itemsXml = blocks(b, "Item").length ? blocks(b, "Item") : blocks(b, "PromotionItem");
+  const head = b.replace(/<PromotionItems[\s\S]*?<\/PromotionItems>/gi, "").replace(/<Clubs[\s\S]*?<\/Clubs>/gi, "");
+  const f = leafFields(head);
+  if (f.additionaliscoupon === "1" || f.additionalistotal === "1") return null;
+  if (!["0", "", undefined].includes(f.additionalgiftcount)) return null;
+  const start = promoDate(f, "start");
+  const end = promoDate(f, "end");
+  if (!end || end.slice(0, 10) < today) return null;
+  const items = itemsXml.map(leafFields).filter((it) => prices.has(it.itemcode) && ["0", "", undefined].includes(it.isgiftitem));
+  if (!items.length) return null;
+  const lead: Record<string, string> = { ...f };
+  for (const [k, v] of Object.entries(items[0])) if (v !== "") lead[k] = v;
+  const reward = (lead.rewardtype ?? "").trim();
+  const q = Number(lead.minqty || 1) || 1;
+  // Victory writes weight deals with a fractional MinQty (0.25 kg…); their meaning is unclear,
+  // so they are skipped (pessimistic: never promise a saving we cannot read for sure).
+  if (q < 1) return null;
+  const mx = Number(lead.maxqty || 0) || 0;
+  const basket = Math.max(Number(f.additionalminbasketamount || 0) || 0, Number(f.minpurchaseamount || 0) || 0);
+  const clubs = [...b.matchAll(/<ClubId>([^<]*)<\/ClubId>/gi)].map((m) => m[1].trim());
+  const club: 0 | 1 = !clubs.length || clubs.some((c) => c.startsWith("0")) ? 0 : 1;
+  const codes = [...new Set(items.map((it) => it.itemcode))].sort();
+  const ref = Math.min(...codes.map((c) => prices.get(c)!));
+  let kind: "p" | "%";
+  let value: number | null;
+  // "1" = price for MinQty. Hazi Hinam (live, Dec 2026) writes "N for X" deals as 10 and 11
+  // ("2 ב-32", "מארז 24 ב-60.50"); setPrice() still checks the discount is plausible.
+  if (reward === "1" || reward === "10" || reward === "11") {
+    const dp = Number(lead.discountedprice || 0);
+    if (!(dp > 0)) return null;
+    value = setPrice(dp, q, lead, ref * q);
+    kind = "p";
+  } else if (reward === "2") {
+    let r = Number(lead.discountrate || 0);
+    if (r > 100) r = r / 100;
+    if (!(r > 0 && r < 100)) return null;
+    value = Math.round(r * 100) / 100;
+    kind = "%";
+  } else return null;
+  if (value == null) return null;
+  const desc = (f.promotiondescription ?? "").split(/\s+/).join(" ").trim().slice(0, 60);
+  return [f.promotionid ?? "", desc, start, end, kind, q, mx, value, basket, club, codes];
+}
+
 export function compactPromosXml(xml: string, prices: Map<string, number>, today: string): RawPromo[] {
   const out: RawPromo[] = [];
   for (const b of blocks(xml, "Promotion")) {
-    // Most chains: <Item>; Hazi Hinam: <PromotionItem> with the reward fields inside it.
-    const itemsXml = blocks(b, "Item").length ? blocks(b, "Item") : blocks(b, "PromotionItem");
-    const head = b.replace(/<PromotionItems[\s\S]*?<\/PromotionItems>/gi, "").replace(/<Clubs[\s\S]*?<\/Clubs>/gi, "");
-    const f = leafFields(head);
-    if (f.additionaliscoupon === "1" || f.additionalistotal === "1") continue;
-    if (!["0", "", undefined].includes(f.additionalgiftcount)) continue;
-    const start = promoDate(f, "start");
-    const end = promoDate(f, "end");
-    if (!end || end.slice(0, 10) < today) continue;
-    const items = itemsXml.map(leafFields).filter((it) => prices.has(it.itemcode) && ["0", "", undefined].includes(it.isgiftitem));
-    if (!items.length) continue;
-    const lead: Record<string, string> = { ...f };
-    for (const [k, v] of Object.entries(items[0])) if (v !== "") lead[k] = v;
-    const reward = (lead.rewardtype ?? "").trim();
-    const q = Number(lead.minqty || 1) || 1;
-    // Victory writes weight deals with a fractional MinQty (0.25 kg…); their meaning is unclear,
-    // so they are skipped (pessimistic: never promise a saving we cannot read for sure).
-    if (q < 1) continue;
-    const mx = Number(lead.maxqty || 0) || 0;
-    const basket = Math.max(Number(f.additionalminbasketamount || 0) || 0, Number(f.minpurchaseamount || 0) || 0);
-    const clubs = [...b.matchAll(/<ClubId>([^<]*)<\/ClubId>/gi)].map((m) => m[1].trim());
-    const club: 0 | 1 = !clubs.length || clubs.some((c) => c.startsWith("0")) ? 0 : 1;
-    const codes = [...new Set(items.map((it) => it.itemcode))].sort();
-    const ref = Math.min(...codes.map((c) => prices.get(c)!));
-    let kind: "p" | "%";
-    let value: number | null;
-    // "1" = price for MinQty. Hazi Hinam (live, Dec 2026) writes "N for X" deals as 10 and 11
-    // ("2 ב-32", "מארז 24 ב-60.50"); setPrice() still checks the discount is plausible.
-    if (reward === "1" || reward === "10" || reward === "11") {
-      const dp = Number(lead.discountedprice || 0);
-      if (!(dp > 0)) continue;
-      value = setPrice(dp, q, lead, ref * q);
-      kind = "p";
-    } else if (reward === "2") {
-      let r = Number(lead.discountrate || 0);
-      if (r > 100) r = r / 100;
-      if (!(r > 0 && r < 100)) continue;
-      value = Math.round(r * 100) / 100;
-      kind = "%";
-    } else continue;
-    if (value == null) continue;
-    const desc = (f.promotiondescription ?? "").split(/\s+/).join(" ").trim().slice(0, 60);
-    out.push([f.promotionid ?? "", desc, start, end, kind, q, mx, value, basket, club, codes]);
+    const row = promoRow(b, prices, today);
+    if (row) out.push(row);
+  }
+  return out;
+}
+
+/** compactPromosXml that hands control back every `every` promotions (see compactItemsXmlAsync). */
+export async function compactPromosXmlAsync(xml: string, prices: Map<string, number>, today: string, pause: () => Promise<void>, every = 100): Promise<RawPromo[]> {
+  const out: RawPromo[] = [];
+  const list = blocks(xml, "Promotion");
+  for (let i = 0; i < list.length; i++) {
+    const row = promoRow(list[i], prices, today);
+    if (row) out.push(row);
+    if (i % every === every - 1) await pause();
   }
   return out;
 }

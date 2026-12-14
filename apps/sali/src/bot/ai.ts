@@ -2,12 +2,12 @@
 // reaches the phone (rule 4). Payloads hold the list text, candidate products and basket
 // names only (rule 5).
 import { RESOLVE_SYSTEM, RESOLVE_TOOL } from "@sali/core";
-import { kv } from "@/storage/kv";
+import { getConnectionCode } from "@/storage/secret";
 
 const PROXY = "https://sali.barak121.workers.dev";
 
 export async function connectionCode(): Promise<string> {
-  return ((await kv.get("upload.code")) ?? "").trim();
+  return getConnectionCode();
 }
 
 export class BotUnavailable extends Error {}

@@ -15,6 +15,11 @@ import { BotUnavailable } from "@/bot/ai";
 import { runTurn, unavailableText, type ApiMessage } from "@/bot/agent";
 import { clearChat, loadChat, loadMemory, saveChat, saveMemory, type ChatCard, type ChatMessage } from "@/bot/memory";
 
+/** The only screens the assistant may link to (BOT: openScreen). */
+const SCREENS: Record<string, string> = { basket: "לסל", add: "להוספת פריט", paste: "להדבקת רשימה", results: "להשוואה", settings: "להגדרות", address: "לכתובת המשלוח" };
+/** Quantities from the model stay between min and 99. */
+const clampQty = (v: unknown, min: number) => Math.min(99, Math.max(min, Math.round(Number(v)) || min));
+
 const SUGGESTIONS: Record<string, string[]> = {
   basket: ["תוסיף חלב 3% וביצים L", "מה הכי יקר בסל?", "תשמור את העגלה מרמי לוי כסל"],
   results: ["למה הרשת הזו זולה יותר?", "תמלא לי את העגלה", "מה אם המשלוח מחרתיים?"],
@@ -56,7 +61,7 @@ export default function Chat() {
     };
     switch (name) {
       case "find_products": {
-        const q = String(input.query ?? "").trim();
+        const q = String(input.query ?? "").trim().slice(0, 60);
         const types = a.catalog ? searchTypes(a.catalog, q, 6) : [];
         const products = search(a.getSearchIndex(), q, 8);
         return {
@@ -77,7 +82,7 @@ export default function Chat() {
       }
       case "add_item": {
         const ref = String(input.ref ?? "");
-        const qty = Math.max(1, Number(input.qty) || 1);
+        const qty = clampQty(input.qty, 1);
         let id = "";
         let label = "";
         if (ref.startsWith("type:")) {
@@ -107,7 +112,7 @@ export default function Chat() {
       case "set_quantity": {
         const it = find(String(input.item_id));
         if (!it) return { result: "פריט לא נמצא", error: true };
-        const qty = Math.max(0, Number(input.qty) || 0);
+        const qty = clampQty(input.qty, 0);
         a.setQty(it.id, qty);
         await settle();
         cards.push({ kind: "done", text: `${it.name}: כמות ${qty}`, undoId: mkUndo(() => appRef.current.restoreItem(it)) });
@@ -182,8 +187,10 @@ export default function Chat() {
         return { result: "הוצג כרטיס לאישור המשתמש" };
       }
       case "open_screen": {
-        const screen = String(input.screen ?? "basket");
-        cards.push({ kind: "link", text: { basket: "לסל", add: "להוספת פריט", paste: "להדבקת רשימה", results: "להשוואה", settings: "להגדרות" }[screen] ?? "למסך", action: { type: "screen", screen } });
+        const screen = String(input.screen ?? "");
+        const label = SCREENS[screen];
+        if (!label) return { result: `מסך לא מוכר. אפשר: ${Object.keys(SCREENS).join(", ")}`, error: true };
+        cards.push({ kind: "link", text: label, action: { type: "screen", screen } });
         return { result: "ok" };
       }
     }
@@ -244,6 +251,7 @@ export default function Chat() {
     }
     if (cd.kind === "link" && cd.action && "screen" in cd.action) {
       const s = cd.action.screen;
+      if (!SCREENS[s]) return; // a saved card from an older version, or anything unexpected
       router.push(s === "basket" ? "/" : `/${s}`);
     }
   }

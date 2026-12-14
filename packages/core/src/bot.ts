@@ -88,7 +88,7 @@ export const BOT_TOOLS = [
   {
     name: "open_screen",
     description: "קישור למסך: basket, add, paste, results, settings.",
-    input_schema: { type: "object", properties: { screen: { type: "string", enum: ["basket", "add", "paste", "results", "settings"] } }, required: ["screen"] },
+    input_schema: { type: "object", properties: { screen: { type: "string", enum: ["basket", "add", "paste", "results", "settings", "address"] } }, required: ["screen"] },
   },
 ];
 
@@ -99,7 +99,8 @@ export const BOT_SYSTEM = `אתה העוזר של סלי, אפליקציה אי�
 - "בלי העדפת מותג" / "הכי זול" = ref מסוג type. מותג מסוים = product.
 - מספרים ומחירים רק מתוך run_compare או explain_store. בלי השוואה עדכנית: הרץ run_compare קודם.
 - מילוי עגלה ושמירת עגלה מהאתר: רק בהצעה (propose_*), המשתמש מאשר בכרטיס.
-- אסור: תשלום, אישור הזמנה, סיסמאות, חשבונות באתרים, כתובת. בקשה כזו: הסבר קצר שזה נעשה באתר של הרשת.
+- אסור: תשלום, אישור הזמנה, סיסמאות, חשבונות באתרים. בקשה כזו: הסבר קצר שזה נעשה באתר של הרשת.
+- את כתובת המשלוח אינך רואה ואינך משנה; לשינוי שלה פתח את מסך הכתובת (open_screen address).
 - כשהמשתמש אומר משהו קבוע על עצמו (מותג מועדף, מה לא קונה, כמויות רגילות) שמור ב-remember. השתמש בהעדפות השמורות בהחלטות.
 - שאלה שלא קשורה לקניות ולסלי: תשובה קצרה שאתה עוסק בסלי.
 - אחרי פעולות, סכם במשפט אחד מה נעשה.`;

@@ -12,8 +12,11 @@ enabled = false
 [vars]
 ALLOWED_MODELS = "claude-haiku-5-5,claude-sonnet-5-5"
 MAX_TOKENS_CAP = "2048"
-# Set to the web app's address once it exists (M4). Device tokens are the real gate.
-ALLOWED_ORIGIN = "*"
+# Browsers may read answers only from the web app. The Android app sends no Origin header,
+# so this does not affect it. Device tokens are still the real gate.
+ALLOWED_ORIGIN = "https://sali-app.barak121.workers.dev"
+# Messages API calls per device per day (a bot message can take up to 8). Rule 4.
+DAILY_CALL_CAP = "400"
 
 # Secrets (never in this file or in GitHub): ANTHROPIC_API_KEY, DEVICE_TOKENS, FEED_UPLOAD_CODE.
 # Set them in Cloudflare: Worker sali > Settings > Variables and secrets > Add > Secret.

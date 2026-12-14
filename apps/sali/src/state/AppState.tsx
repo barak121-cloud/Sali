@@ -1,10 +1,12 @@
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
+import { AppState as RNAppState, Platform } from "react-native";
 import {
   KEYS,
   FEED_BASE_URL,
   buildCatalogAsync,
   buildSearchIndex,
   chainNames,
+  config,
   defaultChainTerms,
   israelDay,
   parseStoreFeed,
@@ -18,6 +20,7 @@ import {
   type CatalogProduct,
   type CatalogType,
   type ChainTerms,
+  type DeliveryAddress,
   type FeedIndex,
   type QuoteResult,
   type SearchHit,
@@ -25,7 +28,8 @@ import {
   type StoreFeed,
 } from "@sali/core";
 import { kv, requestPersistence } from "@/storage/kv";
-import { COLLECT_CHAINS, PROXY_BASE, collectChain, uploadFeed, type CollectResult } from "@/collector/collect";
+import { COLLECT_CHAINS, PROXY_BASE, collectChain, collectorAvailable, uploadFeed, type CollectResult } from "@/collector/collect";
+import { getConnectionCode, setConnectionCode } from "@/storage/secret";
 
 type FeedStatus = "idle" | "loading" | "error";
 
@@ -59,12 +63,17 @@ interface AppState {
   deliveryDay: string;
   refreshFeeds: (force?: boolean) => Promise<void>;
   /** Android: collect Victory, Carrefour and Hazi Hinam on the phone (and upload with the code). */
-  collectNow: () => Promise<void>;
+  collectNow: (opts?: { auto?: boolean }) => Promise<void>;
   collecting: boolean;
+  /** The current collection was started by opening the app (shown as a quiet line). */
+  collectingAuto: boolean;
   collectLog: string[];
   collectResults: CollectResult[];
   uploadCode: string;
   setUploadCode: (code: string) => void;
+  /** Delivery address, on this phone only (null = not set). */
+  address: DeliveryAddress | null;
+  setAddress: (a: DeliveryAddress | null) => void;
 }
 
 const Ctx = createContext<AppState | null>(null);
@@ -77,6 +86,7 @@ const defaultSettings: Settings = {
 };
 
 const REFRESH_AFTER_MS = 60 * 60 * 1000;
+const ADDRESS_KEY = "address.v1";
 
 function newId(): string {
   return Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
@@ -166,12 +176,14 @@ export function AppStateProvider({ children }: { children: React.ReactNode }) {
   useEffect(() => {
     (async () => {
       void requestPersistence();
-      const [b, s, idx] = await Promise.all([
+      const [b, s, idx, addr] = await Promise.all([
         readJson<BasketItem[]>(kv, KEYS.basket, []),
         readJson<Settings>(kv, KEYS.settings, defaultSettings),
         readJson<FeedIndex | null>(kv, KEYS.feedIndex, null),
+        readJson<DeliveryAddress | null>(kv, ADDRESS_KEY, null),
       ]);
       setBasket(b);
+      setAddressState(addr);
       setSettings({ ...defaultSettings, ...s, terms: { ...defaultSettings.terms, ...s.terms } });
       setFeedIndex(idx);
       const cached: StoreFeed[] = [];
@@ -239,25 +251,36 @@ export function AppStateProvider({ children }: { children: React.ReactNode }) {
   const setDeliveryOffset = useCallback((days: number) => saveSettings((prev) => ({ ...prev, deliveryOffset: days })), [saveSettings]);
   const deliveryDay = israelDay(settings.deliveryOffset ?? 1);
 
+  const [address, setAddressState] = useState<DeliveryAddress | null>(null);
+  const setAddress = useCallback((a: DeliveryAddress | null) => {
+    setAddressState(a);
+    if (a) void writeJson(kv, ADDRESS_KEY, a);
+    else void kv.remove(ADDRESS_KEY);
+  }, []);
+
   const [collecting, setCollecting] = useState(false);
+  const [collectingAuto, setCollectingAuto] = useState(false);
+  const collectingRef = useRef(false);
   const [collectLog, setCollectLog] = useState<string[]>([]);
   const [collectResults, setCollectResults] = useState<CollectResult[]>([]);
   const [uploadCode, setUploadCodeState] = useState("");
   useEffect(() => {
-    void kv.get("upload.code").then((c) => setUploadCodeState(c ?? ""));
+    void getConnectionCode().then(setUploadCodeState, () => setUploadCodeState(""));
   }, []);
   const setUploadCode = useCallback((code: string) => {
-    setUploadCodeState(code);
-    void kv.set("upload.code", code.trim());
+    setUploadCodeState(code.trim());
+    void setConnectionCode(code);
   }, []);
 
-  const collectNow = useCallback(async () => {
-    if (collecting) return;
+  const collectNow = useCallback(async (opts?: { auto?: boolean }) => {
+    if (collectingRef.current) return;
+    collectingRef.current = true;
     setCollecting(true);
+    setCollectingAuto(!!opts?.auto);
     setCollectLog([]);
     const results: CollectResult[] = [];
     const log = (line: string) => setCollectLog((l) => [...l, line]);
-    const code = ((await kv.get("upload.code")) ?? "").trim();
+    const code = await getConnectionCode().catch(() => "");
     try {
       for (const chainId of Object.keys(COLLECT_CHAINS)) {
         const { result, feedJson } = await collectChain(chainId, log);
@@ -278,12 +301,38 @@ export function AppStateProvider({ children }: { children: React.ReactNode }) {
         results.push(result);
         setCollectResults([...results]);
       }
-      await kv.set("collect.lastAt", String(Date.now()));
+      // A run where every chain failed (no network) is tried again on the next opening.
+      if (results.some((r) => r.ok)) await kv.set("collect.lastAt", String(Date.now()));
+      while (loading.current) await new Promise((r) => setTimeout(r, 500));
       await refreshFeeds(false);
     } finally {
+      collectingRef.current = false;
       setCollecting(false);
+      setCollectingAuto(false);
     }
-  }, [collecting, refreshFeeds]);
+  }, [refreshFeeds]);
+
+  // Opening the app (or coming back to it) collects Victory, Carrefour and Hazi Hinam again
+  // when their prices are older than config.autoCollectHours. Android only, in the background.
+  useEffect(() => {
+    if (!ready || !collectorAvailable || Platform.OS !== "android") return;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const check = async () => {
+      const last = Number((await kv.get("collect.lastAt")) ?? 0);
+      if (Date.now() - last < config.autoCollectHours * 3600_000) return;
+      clearTimeout(timer);
+      // A short wait lets the basket screen draw first.
+      timer = setTimeout(() => void collectNow({ auto: true }), 2500);
+    };
+    void check();
+    const sub = RNAppState.addEventListener("change", (st) => {
+      if (st === "active") void check();
+    });
+    return () => {
+      clearTimeout(timer);
+      sub.remove();
+    };
+  }, [ready, collectNow]);
 
   // Barcode search index: built on first use only, not at startup.
   const searchCache = useRef<{ feeds: StoreFeed[]; index: ReturnType<typeof buildSearchIndex> } | null>(null);
@@ -385,7 +434,7 @@ export function AppStateProvider({ children }: { children: React.ReactNode }) {
   const value: AppState = {
     ready, basket, settings, feeds, feedIndex, feedStatus, feedError, getSearchIndex, quote,
     addFromHit, catalog, addProduct, addType, setItemQty: setQty, setQty, removeItem, restoreItem, replaceBasket, saveCartAsBasket, setTerms, setClub, setDeliveryOffset, deliveryDay, refreshFeeds,
-    collectNow, collecting, collectLog, collectResults, uploadCode, setUploadCode,
+    collectNow, collecting, collectingAuto, collectLog, collectResults, uploadCode, setUploadCode, address, setAddress,
   };
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
 }

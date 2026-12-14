@@ -2,7 +2,8 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import React, { useState } from "react";
 import { Platform, ScrollView, Switch, TextInput, View } from "react-native";
 import { router } from "expo-router";
-import { chainNames, config, formatAge, hoursOld } from "@sali/core";
+import Constants from "expo-constants";
+import { chainNames, config, formatAddress, formatAge, hoursOld } from "@sali/core";
 import { useApp } from "@/state/AppState";
 import { checkAndApplyUpdate, updatesInfo } from "@/updates";
 import { Banner, Card, SectionTitle, Separator, T, TextButton } from "@/components/ui";
@@ -37,12 +38,24 @@ function MoneyField({ label, value, onCommit }: { label: string; value: number; 
 export default function SettingsScreen() {
   const c = useColors();
   const insets = useSafeAreaInsets();
-  const { settings, setTerms, setClub, feedIndex, feedStatus, feedError, refreshFeeds, collectNow, collecting, collectLog, uploadCode, setUploadCode } = useApp();
+  const { settings, setTerms, setClub, feedIndex, feedStatus, feedError, refreshFeeds, collectNow, collecting, collectLog, uploadCode, setUploadCode, address } = useApp();
   const [codeDraft, setCodeDraft] = useState<string | null>(null);
   const [updateMsg, setUpdateMsg] = useState<string>();
 
   return (
     <ScrollView contentContainerStyle={{ paddingBottom: 60 + insets.bottom }}>
+      <SectionTitle>כתובת למשלוח</SectionTitle>
+      <Card style={{ marginHorizontal: space.l, padding: space.l, gap: space.xs }}>
+        <T>{address ? formatAddress(address, true) : "לא הוגדרה"}</T>
+        {address && (
+          <T variant="footnote" color={address.confirmedAt ? c.textSecondary : c.warning}>
+            {address.confirmedAt ? "נבדקה במפה" : "לא נבדקה במפה"}
+            {address.source === "gps" ? " · מולאה לפי המיקום" : ""}
+          </T>
+        )}
+        <TextButton title={address ? "שינוי" : "הגדרה"} onPress={() => router.push("/address")} />
+      </Card>
+
       <SectionTitle>תנאי משלוח (בדקו מול האתר ועדכנו)</SectionTitle>
       {Object.keys(settings.terms).map((chainId) => {
         const t = settings.terms[chainId];
@@ -118,6 +131,9 @@ export default function SettingsScreen() {
                 />
               </View>
             </Card>
+            <T variant="footnote" color={c.textSecondary}>
+              נאסף לבד בפתיחת האפליקציה, כשהמחירים בני יותר מ-{config.autoCollectHours} שעות.
+            </T>
             <TextButton title={collecting ? "אוסף… (יכול לקחת כמה דקות)" : "איסוף מחירים עכשיו"} onPress={() => void collectNow()} />
             {collectLog.map((l, i) => (
               <T key={i} variant="footnote" color={c.textSecondary}>
@@ -130,7 +146,7 @@ export default function SettingsScreen() {
 
       <SectionTitle>פרטיות</SectionTitle>
       <T variant="subheadline" color={c.textSecondary} style={{ marginHorizontal: space.l }}>
-        הסל וההגדרות נשמרים רק בטלפון הזה. מהטלפון יוצאת רק בקשה לקובץ המחירים הציבורי.
+        הסל, הכתובת וההגדרות נשמרים רק בטלפון הזה. קוד החיבור שמור במאגר המוצפן של הטלפון. הכתובת יוצאת מהטלפון רק כשמבקשים: "המיקום שלי" (שירות המיקום של הטלפון) ו"בדיקה במפה" (וייז או גוגל מפות). לעוזר נשלחים רק שמות מוצרים, כמויות וההשוואה.
       </T>
 
       {Platform.OS === "android" && (
@@ -144,7 +160,7 @@ export default function SettingsScreen() {
       <SectionTitle>גרסה</SectionTitle>
       <View style={{ marginHorizontal: space.l }}>
         <T variant="subheadline" color={c.textSecondary}>
-          סלי 0.1 · {updatesInfo()}
+          סלי {Constants.expoConfig?.version ?? ""} · {updatesInfo()}
         </T>
         <TextButton
           title={updateMsg ?? "בדיקת עדכון"}

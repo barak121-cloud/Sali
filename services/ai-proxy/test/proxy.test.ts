@@ -74,7 +74,8 @@ function feedEnv(code?: string) {
     FEEDS: { idFromName: (n: string) => n, get: () => ({ fetch: (r: Request) => store.fetch(r) }) },
   } as any;
 }
-const gz = new Uint8Array([0x1f, 0x8b, 8, 0, 1, 2, 3]);
+import { gzipSync } from "node:zlib";
+const gz = new Uint8Array(gzipSync(Buffer.from('{"v":1}')));
 
 test("feed upload needs the connection code; reads are public", async () => {
   const env = feedEnv("s3cret-code");
@@ -91,6 +92,7 @@ test("feed upload needs the connection code; reads are public", async () => {
   assert.equal(got.status, 200);
   assert.equal(got.headers.get("content-encoding"), "gzip");
   assert.equal(got.headers.get("access-control-allow-origin"), "*");
+  assert.equal(got.headers.get("x-content-type-options"), "nosniff");
 });
 
 test("feed upload refuses unknown chains, non-gzip bodies, and works only when configured", async () => {
@@ -110,4 +112,31 @@ test("the app's connection code also opens the AI route", async () => {
   assert.equal((await handle(req("nope"), env, fake as any)).status, 401);
   assert.equal((await handle(req("conn-code-123"), env, fake as any)).status, 200);
   assert.ok(forwarded);
+});
+
+test("a gzip that claims to unpack to more than 30 MB is refused (phones unpack it in memory)", async () => {
+  const env = feedEnv("c");
+  const bomb = new Uint8Array(gz);
+  bomb.set([0xff, 0xff, 0xff, 0x7f], bomb.length - 4);
+  const res = await handle(new Request("https://x/v1/feed/victory.json", { method: "PUT", body: bomb, headers: { "x-sali-upload": "c", "x-sali-meta": encodeURIComponent(JSON.stringify({ items: 5000 })) } }), env);
+  assert.equal(res.status, 413);
+});
+
+test("daily cap per device: the next call after the cap is refused and nothing is forwarded", async () => {
+  const fe = feedEnv("conn");
+  const env = { ...fe, ANTHROPIC_API_KEY: "k", ALLOWED_MODELS: "claude-haiku-5-5", DAILY_CALL_CAP: "2" } as any;
+  let calls = 0;
+  const fake = async () => { calls++; return new Response("{}", { status: 200 }); };
+  const req = (dev: string) =>
+    new Request("https://x/v1/messages", { method: "POST", headers: { "x-sali-device": dev, "content-type": "application/json" }, body: JSON.stringify({ model: "claude-haiku-5-5", max_tokens: 10, messages: [{ role: "user", content: "hi" }] }) });
+  assert.equal((await handle(req("conn"), env, fake as any)).status, 200);
+  assert.equal((await handle(req("conn"), env, fake as any)).status, 200);
+  assert.equal((await handle(req("conn"), env, fake as any)).status, 429);
+  assert.equal(calls, 2);
+});
+
+test("the internal cap route cannot be reached from outside", async () => {
+  const env = feedEnv("c");
+  assert.equal((await handle(new Request("https://x/internal/cap?h=a&cap=1", { method: "POST" }), env)).status, 404);
+  assert.equal((await handle(new Request("https://x/v1/feed/../internal/cap", { method: "POST" }), env)).status, 404);
 });

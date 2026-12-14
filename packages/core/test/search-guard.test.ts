@@ -60,6 +60,8 @@ const blocked = [
   { chainId: "shufersal", kind: "type", url: "https://www.shufersal.co.il/online/he/", label: "מספר כרטיס", field: "other" },
   { chainId: "shufersal", kind: "click", url: "https://www.shufersal.co.il/online/he/", label: "שלם" },
   { chainId: "rami-levy", kind: "navigate", url: "https://www.shufersal.co.il/online/he/" },
+  { chainId: "shufersal", kind: "navigate", url: "http://www.shufersal.co.il/online/he/" },
+  { chainId: "rami-levy", kind: "navigate", url: "javascript:alert(1)" },
 ] as const;
 
 test("guard allows ordinary shopping actions", () => {

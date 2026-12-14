@@ -59,6 +59,7 @@ export function isAllowedHost(chainId: string, url: string): boolean {
 export function guard(action: SiteAction): GuardDecision {
   const host = hostOf(action.url);
   if (!host) return { allowed: false, reason: "bad-url" };
+  if (!/^https:\/\//i.test(action.url.trim())) return { allowed: false, reason: "not-https" };
   if (PAYMENT_HOSTS.test(host)) return { allowed: false, reason: "payment-host" };
   if (!isAllowedHost(action.chainId, action.url)) return { allowed: false, reason: "host-not-allowed" };
   let path = "";

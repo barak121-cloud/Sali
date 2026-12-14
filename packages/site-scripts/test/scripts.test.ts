@@ -208,3 +208,13 @@ test("rami levy: changing a quantity after the fill touches only that line; 0 re
   const e = await t.run("changeQty", { productCode: "999", qty: 1 });
   assert.match(e.done.error, /not-in-cart/);
 });
+
+test("every message from the page carries the session nonce the app injected", async () => {
+  const { ctx, win, posted } = sandbox(async () => ({ ok: true, status: 200, json: async () => ({}), headers: { get: () => "application/json" } }));
+  win.__saliNonce = "n-123";
+  vm.runInContext(adapterFor("shufersal")!, ctx);
+  win.__sali.cmd({ id: 1, op: "no-such-op", args: {} });
+  await new Promise((r) => setImmediate(r));
+  assert.ok(posted.length > 0);
+  for (const m of posted) assert.equal(m.n, "n-123");
+});

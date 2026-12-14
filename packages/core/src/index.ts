@@ -12,3 +12,4 @@ export * from "./catalog.ts";
 export * from "./listParse.ts";
 export * from "./bot.ts";
 export * from "./basketSync.ts";
+export * from "./address.ts";

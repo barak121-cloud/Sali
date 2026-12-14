@@ -5,8 +5,9 @@
  * subset of the Messages API, only for known devices, and stores nothing:
  * no request or response bodies are logged or persisted.
  *
- * Phase-1 scope (setup): health check, device-token check, model allowlist,
- * max_tokens cap, body-size limit. The daily per-device cap (KV) lands in M6.
+ * Health check, device-token check, model allowlist, max_tokens cap, body-size limit,
+ * and a daily call cap per device (rule 4), counted in the FeedStore Durable Object
+ * under a hash of the token (the token itself is never stored).
  */
 
 export interface Env {
@@ -17,6 +18,7 @@ export interface Env {
   ALLOWED_ORIGIN?: string; // var
   FEED_UPLOAD_CODE?: string; // secret: the connection code typed once in the Android app
   FEEDS?: DurableObjectNamespaceLike; // binding: prices collected by the Android phone in Israel
+  DAILY_CALL_CAP?: string; // var: Messages API calls per device per day (one bot message can take several)
 }
 
 // Minimal shapes so the handler can be tested without the Workers runtime types.
@@ -32,9 +34,12 @@ interface StorageLike {
 /** Chains whose price files block downloads from outside Israel; the Android phone uploads them. */
 export const UPLOAD_CHAINS = ["victory", "carrefour", "hazi-hinam"];
 const MAX_FEED_BYTES = 1_900_000;
+/** A gzip file states its unpacked size in its last 4 bytes; a feed never needs more than this. */
+const MAX_FEED_UNPACKED = 30_000_000;
 const MIN_FEED_ITEMS = 1000;
+const DEFAULT_DAILY_CALLS = 400;
 
-const VERSION = "0.2.0";
+const VERSION = "0.3.0";
 const ANTHROPIC_URL = "https://api.anthropic.com/v1/messages";
 const ANTHROPIC_VERSION = "2023-06-01";
 const MAX_BODY_BYTES = 64 * 1024;
@@ -55,7 +60,21 @@ export function sameSecret(a: string, b: string): boolean {
 }
 
 function json(status: number, body: unknown, env: Env): Response {
-  return new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json", ...cors(env) } });
+  return new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json", "x-content-type-options": "nosniff", ...cors(env) } });
+}
+
+async function tokenHash(token: string): Promise<string> {
+  const d = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(`sali-cap:${token}`));
+  return [...new Uint8Array(d)].slice(0, 8).map((b) => b.toString(16).padStart(2, "0")).join("");
+}
+
+/** One more call for this device today; false when the daily cap is reached. */
+async function underDailyCap(env: Env, token: string): Promise<boolean> {
+  if (!env.FEEDS) return true; // no store bound (tests, first deploy): the spend cap in the Anthropic console still holds
+  const cap = Number(env.DAILY_CALL_CAP || DEFAULT_DAILY_CALLS);
+  const stub = env.FEEDS.get(env.FEEDS.idFromName("caps"));
+  const res = await stub.fetch(new Request(`https://internal/internal/cap?h=${await tokenHash(token)}&cap=${cap}`, { method: "POST" }));
+  return res.status === 200;
 }
 
 function cors(env: Env): Record<string, string> {
@@ -85,6 +104,7 @@ export async function handle(req: Request, env: Env, doFetch: FetchLike = fetch)
   if (!token || !known.some((t) => sameSecret(t, token))) return json(401, { error: "unknown_device" }, env);
   if (!env.ANTHROPIC_API_KEY) return json(503, { error: "not_configured" }, env);
 
+  if (Number(req.headers.get("content-length") || 0) > MAX_BODY_BYTES) return json(413, { error: "too_large" }, env);
   const raw = await req.text();
   if (raw.length > MAX_BODY_BYTES) return json(413, { error: "too_large" }, env);
 
@@ -103,6 +123,7 @@ export async function handle(req: Request, env: Env, doFetch: FetchLike = fetch)
   for (const k of FORWARDED_FIELDS) if (k in body) forwarded[k] = body[k];
   forwarded.max_tokens = Math.min(Number(body.max_tokens) || cap, cap);
   if (!Array.isArray(forwarded.messages)) return json(400, { error: "messages_required" }, env);
+  if (!(await underDailyCap(env, token))) return json(429, { error: "daily_cap" }, env);
 
   const upstream = await doFetch(ANTHROPIC_URL, {
     method: "POST",
@@ -115,13 +136,14 @@ export async function handle(req: Request, env: Env, doFetch: FetchLike = fetch)
   });
   return new Response(upstream.body, {
     status: upstream.status,
-    headers: { "content-type": upstream.headers.get("content-type") ?? "application/json", ...cors(env) },
+    headers: { "content-type": upstream.headers.get("content-type") ?? "application/json", "x-content-type-options": "nosniff", ...cors(env) },
   });
 }
 
 /** Public read of uploaded price feeds; upload only with the connection code. */
 async function feedRoute(req: Request, url: URL, env: Env): Promise<Response> {
   if (!env.FEEDS) return json(503, { error: "feed_store_missing" }, env);
+  // /internal/* exists only inside the Durable Object; nothing outside reaches it.
   if (req.method === "PUT") {
     if (!env.FEED_UPLOAD_CODE) return json(503, { error: "upload_not_configured" }, env);
     const code = req.headers.get("x-sali-upload") ?? "";
@@ -130,6 +152,7 @@ async function feedRoute(req: Request, url: URL, env: Env): Promise<Response> {
   const stub = env.FEEDS.get(env.FEEDS.idFromName("feeds"));
   const res = await stub.fetch(req);
   const headers = new Headers(res.headers);
+  headers.set("x-content-type-options", "nosniff");
   for (const [k, v] of Object.entries(cors(env))) headers.set(k, v);
   return new Response(res.body, { status: res.status, headers });
 }
@@ -144,6 +167,18 @@ export class FeedStore {
   async fetch(req: Request): Promise<Response> {
     const url = new URL(req.url);
     const st = this.ctx.storage;
+    if (req.method === "POST" && url.pathname === "/internal/cap") {
+      // Daily calls per device hash; yesterday's counts are dropped on the first call of a new day.
+      const day = new Date().toISOString().slice(0, 10);
+      const h = (url.searchParams.get("h") ?? "").slice(0, 32);
+      const cap = Number(url.searchParams.get("cap")) || DEFAULT_DAILY_CALLS;
+      const cur = (await st.get<{ day: string; n: Record<string, number> }>("caps")) ?? { day, n: {} };
+      const counts = cur.day === day ? cur.n : {};
+      if ((counts[h] ?? 0) >= cap) return new Response('{"error":"daily_cap"}', { status: 429 });
+      counts[h] = (counts[h] ?? 0) + 1;
+      await st.put("caps", { day, n: counts });
+      return new Response("{}", { status: 200 });
+    }
     if (req.method === "GET" && url.pathname === "/v1/feed/index.json") {
       const stores = (await st.get<object[]>("index")) ?? [];
       return new Response(JSON.stringify({ v: 1, stores }), { headers: { "content-type": "application/json", "cache-control": "public, max-age=300" } });
@@ -160,7 +195,11 @@ export class FeedStore {
     const buf = await req.arrayBuffer();
     const u8 = new Uint8Array(buf);
     if (buf.byteLength > MAX_FEED_BYTES) return new Response('{"error":"too_large"}', { status: 413 });
-    if (u8[0] !== 0x1f || u8[1] !== 0x8b) return new Response('{"error":"not_gzip"}', { status: 400 });
+    if (u8.length < 18 || u8[0] !== 0x1f || u8[1] !== 0x8b) return new Response('{"error":"not_gzip"}', { status: 400 });
+    // Phones unpack this file in memory: refuse anything that says it unpacks to more than 30 MB.
+    const n = u8.length;
+    const unpacked = (u8[n - 4] | (u8[n - 3] << 8) | (u8[n - 2] << 16) | (u8[n - 1] << 24)) >>> 0;
+    if (unpacked > MAX_FEED_UNPACKED) return new Response('{"error":"too_large_unpacked"}', { status: 413 });
     let meta: Record<string, unknown> = {};
     try {
       meta = JSON.parse(decodeURIComponent(req.headers.get("x-sali-meta") ?? "%7B%7D"));

@@ -12,8 +12,10 @@ export const RUNTIME = String.raw`
   var BLOCK = /(checkout|payment|\/pay(\/|$|\?)|order[-_\/]?(confirm|summary|complete|submit)|place[-_]?order|thank[-_]?you|credit|wallet|\/account\/(edit|delete|password|address)|register|signup)/i;
   var rt = {
     allow: [],
+    // Every message carries the session nonce the app injected into this page (main frame only),
+    // so the app can drop messages that an ad or other iframe posts through the same bridge.
     post: function (msg) {
-      try { window.ReactNativeWebView.postMessage(JSON.stringify(msg)); } catch (e) {}
+      try { msg.n = window.__saliNonce; window.ReactNativeWebView.postMessage(JSON.stringify(msg)); } catch (e) {}
     },
     sleep: function (ms) { return new Promise(function (r) { setTimeout(r, ms); }); },
     pause: function () { return rt.sleep(450 + Math.floor(Math.random() * 500)); },
