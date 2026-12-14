@@ -171,6 +171,17 @@ export const RAMI_LEVY = String.raw`
         return put(c, have + Number(a.qty || 1));
       }).then(function () { return { ok: true }; });
     },
+    // The user changes a line's quantity after the fill (0 removes it).
+    changeQty: function (a) {
+      var st = store();
+      if (!st) throw new Error('not-ready');
+      var l = lines()[String(a.productCode)];
+      if (!l) throw new Error('not-in-cart');
+      var q = Number(a.qty);
+      if (!(q > 0)) { try { st.commit('cart/removeItem', l.item); } catch (e) {} }
+      else st.commit('cart/updateItem', Object.assign({}, l.item, { amount: q }));
+      return rt.sleep(300).then(idle).then(function () { var now = lines()[String(a.productCode)]; return { ok: true, qty: now ? now.amount : 0 }; });
+    },
     // Undo a substitute: remove that product's line (the user's own lines are never touched).
     removeOne: function (a) {
       var st = store();

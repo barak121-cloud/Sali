@@ -197,3 +197,14 @@ test("substitute ranking: the asked kind first, crumbs of it after", async () =>
   const c = await t.run("candidates", { query: "לחם כוסמין · 700 גרם" });
   assert.deepEqual(c.done.result.map((x: any) => x.name), ["לחם כוסמין קל 600 גר", "לחם הארץ כוסמין 100%", "פירורי לחם כוסמין אורגני"]);
 });
+
+test("rami levy: changing a quantity after the fill touches only that line; 0 removes it", async () => {
+  const t = rlSandbox({ items: [{ id: 100, name: "עגבניה", amount: 1 }, { id: 292, name: "במבה", amount: 2 }] });
+  const a = await t.run("changeQty", { productCode: "292", qty: 4 });
+  assert.equal(a.done.result.qty, 4);
+  assert.deepEqual(t.state.cart.items.map((x: any) => [x.id, x.amount]), [[100, 1], [292, 4]]);
+  await t.run("changeQty", { productCode: "292", qty: 0 });
+  assert.deepEqual(t.state.cart.items.map((x: any) => [x.id, x.amount]), [[100, 1]]);
+  const e = await t.run("changeQty", { productCode: "999", qty: 1 });
+  assert.match(e.done.error, /not-in-cart/);
+});

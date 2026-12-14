@@ -10,7 +10,7 @@ import { Check, CircleAlert, CircleX, Loader } from "lucide-react-native";
 import { chainNames, config, formatILS, guard, isSharedBarcode } from "@sali/core";
 import { adapterFor, fillStartUrl, preloadFor } from "@sali/site-scripts";
 import { useApp } from "@/state/AppState";
-import { Banner, Card, PrimaryButton, Separator, T, TextButton } from "@/components/ui";
+import { Banner, Card, PrimaryButton, QtyStepper, Separator, T, TextButton } from "@/components/ui";
 import { space, useColors } from "@/theme";
 import { pageGuardScript } from "./pageScripts";
 
@@ -23,7 +23,7 @@ type Phase = "loading" | "login" | "ready" | "filling" | "confirm-replace" | "re
 export default function CartFill({ chainId, splitPart = false }: { chainId: string; splitPart?: boolean }) {
   const c = useColors();
   const insets = useSafeAreaInsets();
-  const { basket, quote } = useApp();
+  const { basket, quote, setQty: setBasketQty } = useApp();
   const web = useRef<Handle>(null);
   const seq = useRef(1);
   const pending = useRef(new Map<number, (m: any) => void>());
@@ -38,6 +38,14 @@ export default function CartFill({ chainId, splitPart = false }: { chainId: stri
   // What the site's cart held before Sali added anything, and how much of each line was there.
   const baseline = useRef<number | null>(null);
   const had = useRef<Record<string, number>>({});
+  // After the fill: the site product of each line, its quantity now, and products added by hand.
+  const [codes, setCodes] = useState<Record<string, string>>({});
+  const [qtyNow, setQtyNow] = useState<Record<string, number>>({});
+  const [extras, setExtras] = useState<(Candidate & { qty: number })[]>([]);
+  const [extraQuery, setExtraQuery] = useState("");
+  const [extraHits, setExtraHits] = useState<Candidate[] | "loading" | "none" | null>(null);
+  // "list": the list above the site (default); "site": the site on the whole screen, for checking.
+  const [view, setView] = useState<"list" | "site">("list");
   const [cart, setCart] = useState<{ total: number | null; subtotal?: number | null; count: number | null } | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
 
@@ -93,6 +101,7 @@ export default function CartFill({ chainId, splitPart = false }: { chainId: stri
     if (m.type === "item") {
       setStatus((s) => ({ ...s, [m.itemId]: m.status }));
       if (typeof m.had === "number") had.current[m.itemId] = m.had;
+      if (m.productCode && ["added", "already"].includes(m.status)) setCodes((x) => ({ ...x, [m.itemId]: String(m.productCode) }));
       const name = items.find((i) => i.id === m.itemId)?.name ?? m.itemId;
       add(`${name}: ${m.status}${m.detail ? ` · ${m.detail}` : ""}${m.error ? ` (${m.error})` : ""}`);
       return;
@@ -170,6 +179,7 @@ export default function CartFill({ chainId, splitPart = false }: { chainId: stri
     if (r.type === "result" && r.result?.ok !== false) {
       setStatus((s) => ({ ...s, [id]: "substituted" }));
       setSubst((x) => ({ ...x, [id]: cand }));
+      setCodes((x) => ({ ...x, [id]: cand.productCode }));
       setCands((x) => {
         const { [id]: _, ...rest } = x;
         return rest;
@@ -189,9 +199,60 @@ export default function CartFill({ chainId, splitPart = false }: { chainId: stri
         return rest;
       });
       setStatus((s) => ({ ...s, [id]: "missing" }));
+      setCodes((x) => {
+        const { [id]: _, ...rest } = x;
+        return rest;
+      });
       add(`חלופה הוסרה: ${cand.name}`);
       void findCandidates(id);
     } else add(`החלופה לא הוסרה: ${r.error ?? "לא התקבלה"}`);
+  }
+
+  // Change a line's quantity on the site after the fill; the basket follows for basket items.
+  async function changeLine(id: string, qty: number) {
+    const code = codes[id];
+    const it = items.find((i) => i.id === id);
+    if (!code || !it || qty < 0) return;
+    const r = await send("changeQty", { productCode: code, qty });
+    if (r.type === "result" && r.result?.ok !== false) {
+      setQtyNow((x) => ({ ...x, [id]: qty }));
+      if (qty > 0) setBasketQty(id, qty);
+      add(`${it.name}: כמות ${qty}`);
+      setCart(null);
+    } else add(`הכמות לא שונתה: ${r.error ?? "לא התקבלה"}`);
+  }
+
+  async function searchExtra() {
+    const q = extraQuery.trim();
+    if (!q) return;
+    setExtraHits("loading");
+    const r = await send("candidates", { name: q, query: q });
+    const list: Candidate[] = r.type === "result" ? r.result ?? [] : [];
+    setExtraHits(list.length ? list : "none");
+  }
+
+  // A product the user adds by hand after the fill: only to the site's cart, not to the basket.
+  async function addExtra(cand: Candidate) {
+    const g = guard({ chainId, kind: "click", url: fillStartUrl[chainId], label: "הוספה לסל" });
+    if (!g.allowed) return;
+    const r = await send("addOne", { productCode: cand.productCode, qty: 1, sellingMethod: cand.sellingMethod, name: cand.name, raw: cand.raw });
+    if (r.type === "result" && r.result?.ok !== false) {
+      setExtras((x) => (x.some((e) => e.productCode === cand.productCode) ? x : [...x, { ...cand, qty: 1 }]));
+      setExtraHits(null);
+      setExtraQuery("");
+      setCart(null);
+      add(`נוסף ידנית: ${cand.name}`);
+    } else add(`לא נוסף: ${r.error ?? "לא התקבלה"}`);
+  }
+
+  async function changeExtra(code: string, qty: number) {
+    const e = extras.find((x) => x.productCode === code);
+    if (!e) return;
+    const r = await send("changeQty", { productCode: code, qty, sellingMethod: e.sellingMethod });
+    if (r.type === "result" && r.result?.ok !== false) {
+      setExtras((x) => (qty > 0 ? x.map((y) => (y.productCode === code ? { ...y, qty } : y)) : x.filter((y) => y.productCode !== code)));
+      setCart(null);
+    } else add(`הכמות לא שונתה: ${r.error ?? "לא התקבלה"}`);
   }
 
   async function checkTotal() {
@@ -206,13 +267,14 @@ export default function CartFill({ chainId, splitPart = false }: { chainId: stri
   // Expected = what Sali put in: the quote's price for the part of each line it added,
   // plus each approved substitute at its site price. Lines that were already there add nothing.
   const expected = items.reduce((sum, i) => {
-    if (status[i.id] === "added") {
-      const part = i.qty > 0 ? Math.max(0, i.qty - (had.current[i.id] ?? 0)) / i.qty : 1;
-      return sum + expectedFor(i.id) * part;
+    const q = qtyNow[i.id] ?? i.qty;
+    if (status[i.id] === "added" || (status[i.id] === "already" && qtyNow[i.id] != null)) {
+      const unit = i.qty > 0 ? expectedFor(i.id) / i.qty : 0;
+      return sum + unit * Math.max(0, q - (had.current[i.id] ?? 0));
     }
-    if (status[i.id] === "substituted" && subst[i.id]?.price != null) return sum + (subst[i.id].price as number) * i.qty;
+    if (status[i.id] === "substituted" && subst[i.id]?.price != null) return sum + (subst[i.id].price as number) * q;
     return sum;
-  }, 0);
+  }, 0) + extras.reduce((sum, e) => sum + (e.price ?? 0) * e.qty, 0);
   // Compare products with products: the site's "to pay" line also carries delivery and service fees,
   // and only what changed since the fill started counts.
   const siteNow = cart?.subtotal ?? cart?.total ?? null;
@@ -242,7 +304,16 @@ export default function CartFill({ chainId, splitPart = false }: { chainId: stri
 
   return (
     <View style={{ flex: 1 }}>
-      <ScrollView style={{ maxHeight: phase === "loading" || phase === "login" ? 160 : 420 }} contentContainerStyle={{ padding: space.m, gap: space.s }}>
+      <View style={{ flexDirection: "row", justifyContent: "flex-end", paddingHorizontal: space.m, paddingTop: space.xs }}>
+        <TextButton
+          title={view === "site" ? "חזרה לרשימה" : "האתר במסך מלא"}
+          onPress={() => setView((v) => (v === "site" ? "list" : "site"))}
+        />
+      </View>
+      <ScrollView
+        style={view === "site" ? { height: 0, maxHeight: 0 } : { maxHeight: phase === "loading" || phase === "login" ? 160 : 420 }}
+        contentContainerStyle={{ padding: space.m, gap: space.s }}
+      >
         {notice && <Banner tone="warning">{notice}</Banner>}
         {(phase === "loading" || phase === "login") && (
           <T variant="subheadline" color={c.textSecondary}>
@@ -284,6 +355,9 @@ export default function CartFill({ chainId, splitPart = false }: { chainId: stri
                     {(phase === "review" || phase === "done") && status[it.id] === "substituted" && (
                       <TextButton title="שינוי" onPress={() => void undoSubstitute(it.id)} />
                     )}
+                    {(phase === "review" || phase === "done") && codes[it.id] && ["added", "already", "substituted"].includes(status[it.id] ?? "") && (
+                      <QtyStepper value={qtyNow[it.id] ?? it.qty} onChange={(v) => void changeLine(it.id, v)} />
+                    )}
                   </View>
                   {status[it.id] === "substituted" && subst[it.id] && (
                     <T variant="footnote" color={c.textSecondary} style={{ paddingHorizontal: space.xxxl, paddingBottom: space.s }} numberOfLines={2}>
@@ -322,7 +396,42 @@ export default function CartFill({ chainId, splitPart = false }: { chainId: stri
                 </View>
               ))}
             </Card>
-            {phase === "review" && (
+            {(phase === "review" || phase === "done") && (
+              <Card style={{ padding: space.m, gap: space.xs }}>
+                <T variant="headline">הוספת מוצר לעגלה</T>
+                <View style={{ flexDirection: "row", gap: space.s, alignItems: "center" }}>
+                  <TextInput
+                    value={extraQuery}
+                    onChangeText={setExtraQuery}
+                    onSubmitEditing={() => void searchExtra()}
+                    placeholder={`חיפוש ב${chainNames[chainId]}`}
+                    placeholderTextColor={c.textSecondary}
+                    returnKeyType="search"
+                    style={{ flex: 1, color: c.textPrimary, borderBottomWidth: 1, borderColor: c.separator, paddingVertical: 4, textAlign: "right" }}
+                  />
+                  <TextButton title="חיפוש" onPress={() => void searchExtra()} />
+                </View>
+                {extraHits === "loading" && <T variant="footnote" color={c.textSecondary}>מחפש…</T>}
+                {extraHits === "none" && <T variant="footnote" color={c.textSecondary}>לא נמצא. נסו מילה אחרת.</T>}
+                {Array.isArray(extraHits) &&
+                  extraHits.map((cd) => (
+                    <Pressable key={cd.productCode} onPress={() => void addExtra(cd)} style={{ paddingVertical: space.s, flexDirection: "row", gap: space.s }}>
+                      <T variant="subheadline" style={{ flex: 1 }} numberOfLines={2}>{cd.name}</T>
+                      <T variant="subheadline" ltr color={c.tint}>{cd.price != null ? formatILS(cd.price) : ""} הוסף</T>
+                    </Pressable>
+                  ))}
+                {extras.map((e) => (
+                  <View key={e.productCode} style={{ flexDirection: "row", alignItems: "center", gap: space.s, paddingTop: space.xs }}>
+                    <T variant="subheadline" style={{ flex: 1 }} numberOfLines={2}>{e.name}</T>
+                    <QtyStepper value={e.qty} onChange={(v) => void changeExtra(e.productCode, v)} />
+                  </View>
+                ))}
+                {extras.length > 0 && (
+                  <T variant="footnote" color={c.textSecondary}>מוצרים שנוספו כאן נכנסים רק לעגלה באתר, לא לסל של סלי.</T>
+                )}
+              </Card>
+            )}
+            {(phase === "review" || (phase === "done" && cart === null)) && (
               <PrimaryButton title={missingIds.length ? "המשך לבדיקת הסכום" : "בדיקת סכום העגלה"} onPress={() => void checkTotal()} />
             )}
             {phase === "done" && (

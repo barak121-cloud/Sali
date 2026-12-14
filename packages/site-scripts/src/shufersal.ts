@@ -178,6 +178,15 @@ export const SHUFERSAL = String.raw`
       });
     },
     addOne: function (a) { return add(a.productCode, a.qty, a.sellingMethod).then(function () { return { ok: true }; }); },
+    // The user changes a line's quantity after the fill (0 removes it).
+    changeQty: function (a) {
+      return cartState().then(function (st) {
+        var l = st.lines[a.productCode];
+        if (!l || l.entry == null) throw new Error('not-in-cart');
+        var q = Math.max(0, Number(a.qty) || 0);
+        return setQty(l.entry, q, a.sellingMethod).then(function () { return { ok: true, qty: q }; });
+      });
+    },
     // Undo a substitute: remove that product's line.
     removeOne: function (a) {
       return cartState().then(function (st) {
