@@ -43,6 +43,7 @@ export default function RootLayout() {
           <Stack.Screen name="agent" options={{ title: "בדיקת סוכן" }} />
           <Stack.Screen name="fill" options={{ title: "מילוי עגלה" }} />
           <Stack.Screen name="paste" options={{ title: "הדבקת רשימה" }} />
+          <Stack.Screen name="chat" options={{ title: "העוזר של סלי", presentation: "modal" }} />
         </Stack>
       </AppStateProvider>
     </SafeAreaProvider>

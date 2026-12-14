@@ -9,9 +9,11 @@ import {
   israelDay,
   parseStoreFeed,
   quoteBasket,
+  basketFromCart,
   readJson,
   writeJson,
   type BasketItem,
+  type CartLine,
   type Catalog,
   type CatalogProduct,
   type CatalogType,
@@ -45,6 +47,10 @@ interface AppState {
   setItemQty: (id: string, qty: number) => void;
   /** Put back an item exactly as it was (undo). */
   restoreItem: (item: BasketItem) => void;
+  /** Replace the whole basket (undo of a bigger change). */
+  replaceBasket: (items: BasketItem[]) => void;
+  /** The site's cart becomes the basket; returns the counts and the old basket for undo. */
+  saveCartAsBasket: (lines: CartLine[]) => { updated: number; added: number; zeroed: number; previous: BasketItem[] };
   setQty: (id: string, qty: number) => void;
   removeItem: (id: string) => void;
   setTerms: (chainId: string, terms: ChainTerms) => void;
@@ -211,6 +217,10 @@ export function AppStateProvider({ children }: { children: React.ReactNode }) {
     [saveBasket],
   );
 
+  const replaceBasket = useCallback((items: BasketItem[]) => saveBasket(() => items), [saveBasket]);
+  const basketRef = useRef<BasketItem[]>([]);
+  basketRef.current = basket;
+
   const saveSettings = useCallback((updater: (prev: Settings) => Settings) => {
     setSettings((prev) => {
       const next = updater(prev);
@@ -324,6 +334,21 @@ export function AppStateProvider({ children }: { children: React.ReactNode }) {
     [saveBasket],
   );
 
+  const saveCartAsBasket = useCallback(
+    (lines: CartLine[]) => {
+      const previous = basketRef.current;
+      const sigOf = (code: string) => {
+        if (!catalog) return undefined;
+        for (const t of catalog.types.values()) if (t.products.some((p) => p.code === code)) return t.sig;
+        return undefined;
+      };
+      const r = basketFromCart(previous, lines, newId, sigOf);
+      saveBasket(() => r.next);
+      return { updated: r.updated, added: r.added, zeroed: r.zeroed, previous };
+    },
+    [catalog, saveBasket],
+  );
+
   const addType = useCallback(
     (t: CatalogType, qty = 1) => {
       let id = "";
@@ -359,7 +384,7 @@ export function AppStateProvider({ children }: { children: React.ReactNode }) {
 
   const value: AppState = {
     ready, basket, settings, feeds, feedIndex, feedStatus, feedError, getSearchIndex, quote,
-    addFromHit, catalog, addProduct, addType, setItemQty: setQty, setQty, removeItem, restoreItem, setTerms, setClub, setDeliveryOffset, deliveryDay, refreshFeeds,
+    addFromHit, catalog, addProduct, addType, setItemQty: setQty, setQty, removeItem, restoreItem, replaceBasket, saveCartAsBasket, setTerms, setClub, setDeliveryOffset, deliveryDay, refreshFeeds,
     collectNow, collecting, collectLog, collectResults, uploadCode, setUploadCode,
   };
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;

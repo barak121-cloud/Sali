@@ -191,6 +191,15 @@ export const RAMI_LEVY = String.raw`
       try { st.commit('cart/removeItem', l.item); } catch (e) {}
       return rt.sleep(300).then(idle).then(function () { return { ok: !lines()[String(a.productCode)] }; });
     },
+    // Every product line in the site's cart, to save it as Sali's basket.
+    cartLines: function () {
+      if (!store()) throw new Error('not-ready');
+      var l = lines();
+      return Object.keys(l).map(function (k) {
+        var it = l[k].item;
+        return { productCode: k, barcode: it.barcode != null ? String(it.barcode) : '', name: it.name || '', qty: l[k].amount };
+      }).filter(function (x) { return x.qty > 0; });
+    },
     // Products only (the delivery line is left out); read from the site's own cart state.
     readCart: function () {
       var st = store();

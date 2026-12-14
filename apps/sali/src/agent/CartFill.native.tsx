@@ -7,7 +7,8 @@ import { Pressable, ScrollView, TextInput, View } from "react-native";
 import { WebView as RNWebView, type WebViewMessageEvent } from "react-native-webview";
 import * as Clipboard from "expo-clipboard";
 import { Check, CircleAlert, CircleX, Loader } from "lucide-react-native";
-import { chainNames, config, formatILS, guard, isSharedBarcode } from "@sali/core";
+import { chainNames, config, formatILS, guard, isSharedBarcode, type BasketItem } from "@sali/core";
+import { forgetSubstitute, loadMemory, rememberSubstitute } from "@/bot/memory";
 import { adapterFor, fillStartUrl, preloadFor } from "@sali/site-scripts";
 import { useApp } from "@/state/AppState";
 import { Banner, Card, PrimaryButton, QtyStepper, Separator, T, TextButton } from "@/components/ui";
@@ -20,10 +21,11 @@ type ItemStatus = "pending" | "added" | "already" | "missing" | "out" | "error" 
 interface Candidate { productCode: string; name: string; price: number | null; sellingMethod?: string; raw?: unknown }
 type Phase = "loading" | "login" | "ready" | "filling" | "confirm-replace" | "review" | "checking" | "done" | "stopped";
 
-export default function CartFill({ chainId, splitPart = false }: { chainId: string; splitPart?: boolean }) {
+export default function CartFill({ chainId, splitPart = false, saveOnly = false }: { chainId: string; splitPart?: boolean; saveOnly?: boolean }) {
   const c = useColors();
   const insets = useSafeAreaInsets();
-  const { basket, quote, setQty: setBasketQty } = useApp();
+  const { basket, quote, setQty: setBasketQty, saveCartAsBasket, replaceBasket } = useApp();
+  const [saved, setSaved] = useState<{ text: string; previous: BasketItem[] } | null>(null);
   const web = useRef<Handle>(null);
   const seq = useRef(1);
   const pending = useRef(new Map<number, (m: any) => void>());
@@ -156,6 +158,7 @@ export default function CartFill({ chainId, splitPart = false }: { chainId: stri
     if (!r.result?.added && !r.result?.already) {
       setNotice("לא נוסף אף פריט. לחצו על \"העתקת יומן\" למטה ושלחו לי את היומן, כדי שאבין מה האתר החזיר.");
     }
+    await applyApprovedSubstitutes((r.result?.missing ?? []) as string[]);
     setPhase("review");
   }
 
@@ -180,12 +183,52 @@ export default function CartFill({ chainId, splitPart = false }: { chainId: stri
       setStatus((s) => ({ ...s, [id]: "substituted" }));
       setSubst((x) => ({ ...x, [id]: cand }));
       setCodes((x) => ({ ...x, [id]: cand.productCode }));
+      // Learned: next time this item is missing here, the same substitute goes in by itself.
+      void rememberSubstitute(chainId, it.code, { productCode: cand.productCode, name: cand.name });
       setCands((x) => {
         const { [id]: _, ...rest } = x;
         return rest;
       });
       add(`חלופה נוספה באישור: ${cand.name}`);
     } else add(`חלופה לא נוספה: ${r.error ?? "לא התקבלה"}`);
+  }
+
+  // Substitutes the user approved in an earlier fill go in by themselves (CRT: approved groups).
+  async function applyApprovedSubstitutes(missing: string[]) {
+    if (!missing.length) return;
+    const mem = await loadMemory();
+    const known = mem.approvedSubs[chainId] ?? {};
+    for (const id of missing) {
+      const it = items.find((i) => i.id === id);
+      const sub = it ? known[it.code] : undefined;
+      if (!it || !sub) continue;
+      const found = await send("candidates", { name: sub.name, query: sub.name });
+      const cand = (found.type === "result" ? (found.result as Candidate[]) : []).find((x) => x.productCode === sub.productCode);
+      if (!cand) {
+        add(`${it.name}: החלופה שאישרת בעבר לא נמצאה עכשיו`);
+        continue;
+      }
+      const r = await send("addOne", { productCode: cand.productCode, qty: it.qty, sellingMethod: cand.sellingMethod, name: cand.name, raw: cand.raw });
+      if (r.type === "result" && r.result?.ok !== false) {
+        setStatus((s) => ({ ...s, [id]: "substituted" }));
+        setSubst((x) => ({ ...x, [id]: cand }));
+        setCodes((x) => ({ ...x, [id]: cand.productCode }));
+        add(`${it.name}: נוספה החלופה שאישרת בעבר (${cand.name})`);
+      }
+    }
+  }
+
+  // "Save the site's cart as my basket" (bot card or button): the next fill is immediate.
+  async function saveAsBasket() {
+    const r = await send("cartLines");
+    if (r.type !== "result" || !Array.isArray(r.result)) {
+      setNotice(`לא הצלחתי לקרוא את העגלה באתר${r.error ? ` (${r.error})` : ""}. ודאו שאתם מחוברים ונסו שוב.`);
+      return;
+    }
+    const res = saveCartAsBasket(r.result as { barcode: string; name: string; qty: number }[]);
+    const text = `הסל עודכן לפי העגלה ב${chainNames[chainId]}: ${res.updated} כמויות שונו, ${res.added} נוספו, ${res.zeroed} קיבלו כמות 0.`;
+    setSaved({ text, previous: res.previous });
+    add(text);
   }
 
   // Change an approved substitute: remove it from the site's cart and search again.
@@ -199,6 +242,8 @@ export default function CartFill({ chainId, splitPart = false }: { chainId: stri
         return rest;
       });
       setStatus((s) => ({ ...s, [id]: "missing" }));
+      const orig = items.find((i) => i.id === id);
+      if (orig) void forgetSubstitute(chainId, orig.code);
       setCodes((x) => {
         const { [id]: _, ...rest } = x;
         return rest;
@@ -330,8 +375,27 @@ export default function CartFill({ chainId, splitPart = false }: { chainId: stri
             <TextButton title="ביטול" onPress={() => setPhase("ready")} />
           </Card>
         )}
-        {(phase === "ready" || phase === "login") && (
+        {(phase === "ready" || phase === "login") && !saveOnly && (
           <PrimaryButton title={`התחלת מילוי (${items.length} פריטים)`} disabled={!items.length} onPress={() => void startFill()} />
+        )}
+        {(phase === "ready" || phase === "login") && saveOnly && !saved && (
+          <PrimaryButton title={`שמירת העגלה ב${chainNames[chainId]} כסל`} onPress={() => void saveAsBasket()} />
+        )}
+        {(phase === "review" || phase === "done") && !saved && (
+          <TextButton title={`שמירת העגלה ב${chainNames[chainId]} כסל של סלי`} onPress={() => void saveAsBasket()} />
+        )}
+        {saved && (
+          <Card style={{ padding: space.m, gap: space.xs }}>
+            <T variant="subheadline">{saved.text}</T>
+            <TextButton
+              title="ביטול"
+              onPress={() => {
+                replaceBasket(saved.previous);
+                setSaved(null);
+                add("שמירת הסל בוטלה");
+              }}
+            />
+          </Card>
         )}
         {phase !== "loading" && phase !== "login" && phase !== "ready" && (
           <>

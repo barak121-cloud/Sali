@@ -6,6 +6,7 @@ import { Plus, Settings as SettingsIcon, Trash2 } from "lucide-react-native";
 import { formatILS } from "@sali/core";
 import { useApp } from "@/state/AppState";
 import { Banner, Card, PrimaryButton, QtyStepper, Separator, T } from "@/components/ui";
+import { BotButton } from "@/components/BotButton";
 import { space, useColors } from "@/theme";
 
 export default function BasketScreen() {
@@ -113,6 +114,8 @@ export default function BasketScreen() {
           <PrimaryButton title="השוואה" onPress={() => router.push("/results")} />
         </View>
       )}
+      {/* BOT-1: above the bottom bar, never over the main button */}
+      <BotButton screen="basket" raised={quote && quote.winner ? 110 : 0} />
     </View>
   );
 }

@@ -83,7 +83,9 @@ export const SHUFERSAL = String.raw`
           var code = a.getAttribute('data-product-code');
           var q = Number(a.getAttribute('data-entry-qty') || 0);
           var n = a.getAttribute('data-entry-number');
-          if (code && !lines[code]) lines[code] = { qty: q, entry: n };
+          var box = a.closest ? a.closest('li, .miglog-cart-prod, [class*="item"]') : null;
+          var nameEl = box ? box.querySelector('[class*="prod-name"], [class*="description"], .text strong, strong') : null;
+          if (code && !lines[code]) lines[code] = { qty: q, entry: n, name: nameEl ? nameEl.textContent.replace(/\s+/g, ' ').trim() : '' };
         });
         var sub = 0, nLines = 0;
         d.querySelectorAll('.miglog-prod-totalPrize').forEach(function (e) { var v = rt.num(e.textContent); if (v != null) { sub += v; nLines++; } });
@@ -178,6 +180,16 @@ export const SHUFERSAL = String.raw`
       });
     },
     addOne: function (a) { return add(a.productCode, a.qty, a.sellingMethod).then(function () { return { ok: true }; }); },
+    // Every product line in the site's cart, to save it as Sali's basket. P_56845 -> 7290000056845.
+    cartLines: function () {
+      return cartState().then(function (st) {
+        return Object.keys(st.lines).map(function (code) {
+          var sku = code.replace(/^P_/, '');
+          var barcode = /^\d{1,6}$/.test(sku) ? '7290000' + ('000000' + sku).slice(-6) : sku;
+          return { productCode: code, barcode: barcode, name: st.lines[code].name || '', qty: st.lines[code].qty };
+        }).filter(function (x) { return x.qty > 0; });
+      });
+    },
     // The user changes a line's quantity after the fill (0 removes it).
     changeQty: function (a) {
       return cartState().then(function (st) {

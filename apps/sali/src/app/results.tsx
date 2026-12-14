@@ -6,6 +6,7 @@ import { ChevronLeft } from "lucide-react-native";
 import { config, formatAge, formatILS, hoursOld } from "@sali/core";
 import { useApp } from "@/state/AppState";
 import { Banner, Card, PrimaryButton, SectionTitle, Separator, T, TextButton } from "@/components/ui";
+import { BotButton } from "@/components/BotButton";
 import { space, useColors } from "@/theme";
 
 const WEEKDAYS = ["ראשון", "שני", "שלישי", "רביעי", "חמישי", "שישי", "שבת"];
@@ -34,7 +35,8 @@ export default function ResultsScreen() {
   const stale = (hoursOld(w.updatedAt) ?? 0) > config.staleHours;
 
   return (
-    <ScrollView contentContainerStyle={{ padding: space.l, paddingBottom: 60 + insets.bottom, gap: space.m }}>
+    <View style={{ flex: 1 }}>
+    <ScrollView contentContainerStyle={{ padding: space.l, paddingBottom: 90 + insets.bottom, gap: space.m }}>
       <View style={{ flexDirection: "row", flexWrap: "wrap", gap: space.s }}>
         {[1, 2, 3, 4, 5, 6].map((d) => {
           const on = (settings.deliveryOffset ?? 1) === d;
@@ -165,5 +167,7 @@ export default function ResultsScreen() {
         )}
       </View>
     </ScrollView>
+    <BotButton screen="results" />
+    </View>
   );
 }
