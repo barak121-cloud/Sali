@@ -33,6 +33,30 @@ export const RUNTIME = String.raw`
     words: function (s, n) {
       return String(s || '').replace(/["'״׳]/g, '').split(/\s+/).filter(function (w) { return w.length > 1 && !/^\d+$/.test(w); }).slice(0, n || 3);
     },
+    // Search words for a product name or a product type: no sizes, units, numbers or separators.
+    // "לחם כוסמין · 700 גרם" -> ["לחם", "כוסמין"]; "ברוקולי קפוא 600 גרם" -> ["ברוקולי", "קפוא"].
+    query: function (s, n) {
+      var UNIT = /^(גרם|גר|ג|גר'|ג'|קג|ק"ג|קילו|ליטר|ל|ל'|מל|מ"ל|מ'ל|יח|יח'|יחידות|יחידה|מארז|שקית|קרטון|בקבוק|פחית|x|X|\*|·|-|\+)$/;
+      return String(s || '').replace(/[·•|]/g, ' ').replace(/(\d)([א-ת])/g, '$1 $2').split(/\s+/)
+        .map(function (w) { return w.replace(/^[("']+|[)"',.]+$/g, ''); })
+        .filter(function (w) { return w && !UNIT.test(w) && !/\d/.test(w); })
+        .slice(0, n || 3);
+    },
+    // Results that really are the asked product kind: the first search word must appear in the
+    // name; more matching words rank higher. "ברוקולי קפוא" never returns frozen meat.
+    rank: function (words, list, nameOf) {
+      if (!words.length) return [];
+      var clean = function (x) { return String(x || '').replace(/["'״׳]/g, ''); };
+      return list.map(function (c) {
+        var name = clean(nameOf(c));
+        var hits = words.filter(function (w) { return name.indexOf(clean(w)) >= 0; }).length;
+        // "לחם כוסמין" before "פירורי לחם כוסמין": a name that starts with the kind ranks first.
+        var lead = name.trim().indexOf(clean(words[0])) === 0 ? 1 : 0;
+        return { c: c, head: name.indexOf(clean(words[0])) >= 0, hits: hits, lead: lead };
+      }).filter(function (x) { return x.head; })
+        .sort(function (a, b) { return (b.lead - a.lead) || (b.hits - a.hits); })
+        .map(function (x) { return x.c; });
+    },
     // Same product by name when the site's code differs from the barcode in the price file:
     // at least two meaningful words in common (or all of them, for one-word names).
     similar: function (a, b) {

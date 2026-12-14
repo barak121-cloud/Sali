@@ -150,14 +150,14 @@ export const SHUFERSAL = String.raw`
             if (!c.inStock) { summary.missing.push(it.id); emit({ type: 'item', itemId: it.id, status: 'out', productCode: c.productCode }); return; }
             var line = existing[c.productCode];
             var have = line ? line.qty : 0;
-            if (have >= it.qty) { summary.already++; emit({ type: 'item', itemId: it.id, status: 'already', productCode: c.productCode, price: c.price }); return; }
+            if (have >= it.qty) { summary.already++; emit({ type: 'item', itemId: it.id, status: 'already', productCode: c.productCode, price: c.price, had: have }); return; }
             var op = line && line.entry != null
               ? function () { return setQty(line.entry, it.qty, c.sellingMethod); }
               : function () { return add(c.productCode, it.qty, c.sellingMethod); };
             return rt.pause().then(op).then(function (how) {
               existing[c.productCode] = { qty: it.qty, entry: line ? line.entry : null };
               summary.added++; summary.method = how;
-              emit({ type: 'item', itemId: it.id, status: 'added', productCode: c.productCode, qty: it.qty, price: c.price, detail: c.productCode + (have ? ' · היה ' + have : '') });
+              emit({ type: 'item', itemId: it.id, status: 'added', productCode: c.productCode, qty: it.qty, price: c.price, had: have, detail: c.productCode + (have ? ' · היה ' + have : '') });
             });
           }).catch(function (e) {
             var m = String(e && e.message || e);
@@ -169,14 +169,23 @@ export const SHUFERSAL = String.raw`
         return next();
       });
     },
+    // Substitutes of the same kind: the first search word must be in the name.
     candidates: function (a) {
-      var q = rt.words(a.name, 3).join(' ');
-      if (!q) return [];
-      return search(q, 12).then(function (list) {
-        return list.filter(function (c) { return c.inStock; }).slice(0, 4);
+      var words = rt.query(a.query || a.name, 3);
+      if (!words.length) return [];
+      return search(words.join(' '), 30).then(function (list) {
+        return rt.rank(words, list.filter(function (c) { return c.inStock; }), function (c) { return c.name; }).slice(0, 6);
       });
     },
     addOne: function (a) { return add(a.productCode, a.qty, a.sellingMethod).then(function () { return { ok: true }; }); },
+    // Undo a substitute: remove that product's line.
+    removeOne: function (a) {
+      return cartState().then(function (st) {
+        var l = st.lines[a.productCode];
+        if (!l || l.entry == null) return { ok: true, absent: true };
+        return setQty(l.entry, 0, a.sellingMethod).then(function () { return { ok: true }; });
+      });
+    },
     // total: what the site shows to pay (includes delivery/service fee); subtotal: products only.
     readCart: function () {
       return cartState().then(function (st) { return { total: st.total, subtotal: st.subtotal, count: st.count }; });

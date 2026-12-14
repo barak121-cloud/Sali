@@ -3,7 +3,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 // Adds every basket item with its quantity, offers an approved substitute for a missing
 // item, reads the cart total and compares it with the quote, then stops before payment.
 import React, { useMemo, useRef, useState } from "react";
-import { Pressable, ScrollView, View } from "react-native";
+import { Pressable, ScrollView, TextInput, View } from "react-native";
 import { WebView as RNWebView, type WebViewMessageEvent } from "react-native-webview";
 import * as Clipboard from "expo-clipboard";
 import { Check, CircleAlert, CircleX, Loader } from "lucide-react-native";
@@ -17,7 +17,7 @@ import { pageGuardScript } from "./pageScripts";
 const WebView = RNWebView as unknown as React.ComponentType<any>;
 type Handle = { injectJavaScript: (js: string) => void };
 type ItemStatus = "pending" | "added" | "already" | "missing" | "out" | "error" | "substituted";
-interface Candidate { productCode: string; name: string; price: number | null; sellingMethod: string }
+interface Candidate { productCode: string; name: string; price: number | null; sellingMethod?: string; raw?: unknown }
 type Phase = "loading" | "login" | "ready" | "filling" | "confirm-replace" | "review" | "checking" | "done" | "stopped";
 
 export default function CartFill({ chainId, splitPart = false }: { chainId: string; splitPart?: boolean }) {
@@ -32,6 +32,12 @@ export default function CartFill({ chainId, splitPart = false }: { chainId: stri
   const [status, setStatus] = useState<Record<string, ItemStatus>>({});
   const [log, setLog] = useState<string[]>([]);
   const [cands, setCands] = useState<Record<string, Candidate[] | "loading" | "none">>({});
+  const [queries, setQueries] = useState<Record<string, string>>({});
+  // The product the user approved instead of a missing one, so it can be changed later.
+  const [subst, setSubst] = useState<Record<string, Candidate>>({});
+  // What the site's cart held before Sali added anything, and how much of each line was there.
+  const baseline = useRef<number | null>(null);
+  const had = useRef<Record<string, number>>({});
   const [cart, setCart] = useState<{ total: number | null; subtotal?: number | null; count: number | null } | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
 
@@ -45,7 +51,8 @@ export default function CartFill({ chainId, splitPart = false }: { chainId: stri
         .map((b) => {
           // "No brand preference" items fill with the product the quote chose in this store.
           const chosen = storeQuote?.lines.find((l) => l.itemId === b.id)?.match;
-          return { id: b.id, code: chosen?.code ?? b.code, qty: b.qty, name: chosen?.name ?? b.name, codeChain: chosen ? (isSharedBarcode(chosen.code) ? undefined : chainId) : b.codeChain };
+          // query: what a substitute should be — the type label for "no brand" items, else the product name.
+          return { id: b.id, code: chosen?.code ?? b.code, qty: b.qty, name: chosen?.name ?? b.name, query: b.name, codeChain: chosen ? (isSharedBarcode(chosen.code) ? undefined : chainId) : b.codeChain };
         })
         .filter((b) => b.qty > 0 && b.code && (isSharedBarcode(b.code) || b.codeChain === chainId)),
     [basket, chainId, storeQuote, splitPart, partIds],
@@ -85,6 +92,7 @@ export default function CartFill({ chainId, splitPart = false }: { chainId: stri
     }
     if (m.type === "item") {
       setStatus((s) => ({ ...s, [m.itemId]: m.status }));
+      if (typeof m.had === "number") had.current[m.itemId] = m.had;
       const name = items.find((i) => i.id === m.itemId)?.name ?? m.itemId;
       add(`${name}: ${m.status}${m.detail ? ` · ${m.detail}` : ""}${m.error ? ` (${m.error})` : ""}`);
       return;
@@ -112,6 +120,10 @@ export default function CartFill({ chainId, splitPart = false }: { chainId: stri
   async function runFill(allowReplace: boolean) {
     started.current = started.current || Date.now();
     setPhase("filling");
+    // The cart before filling, so the check compares only what Sali added.
+    const before = await send("readCart");
+    baseline.current = before.type === "result" ? before.result?.subtotal ?? before.result?.total ?? null : null;
+    add(`עגלה לפני המילוי: ${baseline.current ?? "לא נקרא"}`);
     setStatus(Object.fromEntries(items.map((i) => [i.id, "pending" as ItemStatus])));
     add(`מילוי ב${chainNames[chainId]}: ${items.length} פריטים`);
     const r = await send("fill", { items: items.map(({ id, code, qty, name }) => ({ id, code, qty, name })), allowReplace });
@@ -138,11 +150,13 @@ export default function CartFill({ chainId, splitPart = false }: { chainId: stri
     setPhase("review");
   }
 
-  async function findCandidates(id: string) {
+  async function findCandidates(id: string, query?: string) {
     const it = items.find((i) => i.id === id);
     if (!it) return;
+    const q = (query ?? queries[id] ?? it.query ?? it.name).trim();
+    setQueries((x) => ({ ...x, [id]: q }));
     setCands((x) => ({ ...x, [id]: "loading" }));
-    const r = await send("candidates", { name: it.name });
+    const r = await send("candidates", { name: it.name, query: q });
     const list: Candidate[] = r.type === "result" ? r.result ?? [] : [];
     setCands((x) => ({ ...x, [id]: list.length ? list : "none" }));
   }
@@ -152,12 +166,32 @@ export default function CartFill({ chainId, splitPart = false }: { chainId: stri
     if (!it) return;
     const g = guard({ chainId, kind: "click", url: fillStartUrl[chainId], label: "הוספה לסל" });
     if (!g.allowed) return;
-    const r = await send("addOne", { productCode: cand.productCode, qty: it.qty, sellingMethod: cand.sellingMethod });
+    const r = await send("addOne", { productCode: cand.productCode, qty: it.qty, sellingMethod: cand.sellingMethod, name: cand.name, raw: cand.raw });
     if (r.type === "result" && r.result?.ok !== false) {
       setStatus((s) => ({ ...s, [id]: "substituted" }));
-      add("חלופה נוספה באישור");
+      setSubst((x) => ({ ...x, [id]: cand }));
+      setCands((x) => {
+        const { [id]: _, ...rest } = x;
+        return rest;
+      });
+      add(`חלופה נוספה באישור: ${cand.name}`);
     } else add(`חלופה לא נוספה: ${r.error ?? "לא התקבלה"}`);
-    setCands((x) => ({ ...x, [id]: "none" }));
+  }
+
+  // Change an approved substitute: remove it from the site's cart and search again.
+  async function undoSubstitute(id: string) {
+    const cand = subst[id];
+    if (!cand) return;
+    const r = await send("removeOne", { productCode: cand.productCode, sellingMethod: cand.sellingMethod });
+    if (r.type === "result" && r.result?.ok !== false) {
+      setSubst((x) => {
+        const { [id]: _, ...rest } = x;
+        return rest;
+      });
+      setStatus((s) => ({ ...s, [id]: "missing" }));
+      add(`חלופה הוסרה: ${cand.name}`);
+      void findCandidates(id);
+    } else add(`החלופה לא הוסרה: ${r.error ?? "לא התקבלה"}`);
   }
 
   async function checkTotal() {
@@ -169,9 +203,20 @@ export default function CartFill({ chainId, splitPart = false }: { chainId: stri
     setPhase("done");
   }
 
-  const expected = items.reduce((sum, i) => (["added", "already"].includes(status[i.id]) ? sum + expectedFor(i.id) : sum), 0);
-  // Compare products with products: the site's "to pay" line also carries delivery and service fees.
-  const siteAmount = cart?.subtotal ?? cart?.total ?? null;
+  // Expected = what Sali put in: the quote's price for the part of each line it added,
+  // plus each approved substitute at its site price. Lines that were already there add nothing.
+  const expected = items.reduce((sum, i) => {
+    if (status[i.id] === "added") {
+      const part = i.qty > 0 ? Math.max(0, i.qty - (had.current[i.id] ?? 0)) / i.qty : 1;
+      return sum + expectedFor(i.id) * part;
+    }
+    if (status[i.id] === "substituted" && subst[i.id]?.price != null) return sum + (subst[i.id].price as number) * i.qty;
+    return sum;
+  }, 0);
+  // Compare products with products: the site's "to pay" line also carries delivery and service fees,
+  // and only what changed since the fill started counts.
+  const siteNow = cart?.subtotal ?? cart?.total ?? null;
+  const siteAmount = siteNow != null ? Math.round((siteNow - (baseline.current ?? 0)) * 100) / 100 : null;
   const gap = siteAmount != null ? siteAmount - expected : null;
   const tolerance = Math.max(config.cartToleranceIls, expected * config.cartTolerancePct);
   const missingIds = items.filter((i) => ["missing", "out"].includes(status[i.id])).map((i) => i.id);
@@ -236,19 +281,43 @@ export default function CartFill({ chainId, splitPart = false }: { chainId: stri
                     {phase === "review" && ["missing", "out"].includes(status[it.id]) && cands[it.id] === undefined && (
                       <TextButton title="חלופה" onPress={() => void findCandidates(it.id)} />
                     )}
+                    {(phase === "review" || phase === "done") && status[it.id] === "substituted" && (
+                      <TextButton title="שינוי" onPress={() => void undoSubstitute(it.id)} />
+                    )}
                   </View>
-                  {Array.isArray(cands[it.id]) &&
+                  {status[it.id] === "substituted" && subst[it.id] && (
+                    <T variant="footnote" color={c.textSecondary} style={{ paddingHorizontal: space.xxxl, paddingBottom: space.s }} numberOfLines={2}>
+                      במקום: {subst[it.id].name}
+                      {subst[it.id].price != null ? ` · ${formatILS(subst[it.id].price as number)}` : ""}
+                    </T>
+                  )}
+                  {cands[it.id] !== undefined && status[it.id] !== "substituted" && (
+                    <View style={{ paddingHorizontal: space.xxxl, paddingBottom: space.s, gap: space.xs }}>
+                      <View style={{ flexDirection: "row", gap: space.s, alignItems: "center" }}>
+                        <TextInput
+                          value={queries[it.id] ?? ""}
+                          onChangeText={(t) => setQueries((x) => ({ ...x, [it.id]: t }))}
+                          onSubmitEditing={() => void findCandidates(it.id, queries[it.id])}
+                          placeholder="חיפוש מוצר באתר"
+                          placeholderTextColor={c.textSecondary}
+                          returnKeyType="search"
+                          style={{ flex: 1, color: c.textPrimary, borderBottomWidth: 1, borderColor: c.separator, paddingVertical: 4, textAlign: "right" }}
+                        />
+                        <TextButton title="חיפוש" onPress={() => void findCandidates(it.id, queries[it.id])} />
+                      </View>
+                      {cands[it.id] === "loading" && <T variant="footnote" color={c.textSecondary}>מחפש…</T>}
+                      {cands[it.id] === "none" && (
+                        <T variant="footnote" color={c.textSecondary}>לא נמצא מוצר מאותו סוג. נסו מילה אחרת בחיפוש.</T>
+                      )}
+                    </View>
+                  )}
+                  {Array.isArray(cands[it.id]) && status[it.id] !== "substituted" &&
                     (cands[it.id] as Candidate[]).map((cd) => (
                       <Pressable key={cd.productCode} onPress={() => void approve(it.id, cd)} style={{ paddingHorizontal: space.xxxl, paddingVertical: space.s, flexDirection: "row", gap: space.s }}>
                         <T variant="subheadline" style={{ flex: 1 }} numberOfLines={2}>{cd.name}</T>
                         <T variant="subheadline" ltr color={c.tint}>{cd.price != null ? formatILS(cd.price) : ""} הוסף</T>
                       </Pressable>
                     ))}
-                  {cands[it.id] === "none" && (
-                    <T variant="footnote" color={c.textSecondary} style={{ paddingHorizontal: space.xxxl, paddingBottom: space.s }}>
-                      אין חלופה מתאימה. אפשר לחפש ידנית באתר.
-                    </T>
-                  )}
                   {i < items.length - 1 && <Separator />}
                 </View>
               ))}
@@ -262,7 +331,7 @@ export default function CartFill({ chainId, splitPart = false }: { chainId: stri
                 {siteAmount != null ? (
                   <>
                     <T variant="headline" color={gap != null && Math.abs(gap) <= tolerance ? c.savings : c.warning}>
-                      מוצרים באתר {formatILS(siteAmount)} · צפי {formatILS(expected)} ·{" "}
+                      נוסף לעגלה באתר {formatILS(siteAmount)} · צפי {formatILS(expected)} ·{" "}
                       {gap != null && Math.abs(gap) <= tolerance ? "תואם" : `פער ${formatILS(gap ?? 0)}`}
                     </T>
                     {cart?.subtotal != null && cart?.total != null && cart.total > cart.subtotal && (
