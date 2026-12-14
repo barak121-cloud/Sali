@@ -7,6 +7,7 @@ import { config, coverageOf, formatAge, formatILS, hoursOld } from "@sali/core";
 import { useApp } from "@/state/AppState";
 import { Banner, Card, PrimaryButton, SectionTitle, Separator, T, TextButton } from "@/components/ui";
 import { BotButton } from "@/components/BotButton";
+import { FreshSplitCard } from "@/components/FreshSplitCard";
 import { space, useColors } from "@/theme";
 
 const WEEKDAYS = ["ראשון", "שני", "שלישי", "רביעי", "חמישי", "שישי", "שבת"];
@@ -122,6 +123,8 @@ export default function ResultsScreen() {
           </T>
         </Card>
       )}
+
+      <FreshSplitCard />
 
       {others.length > 0 && <SectionTitle>חנויות נוספות</SectionTitle>}
       {others.length > 0 && (

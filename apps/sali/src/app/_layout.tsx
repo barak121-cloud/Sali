@@ -85,6 +85,7 @@ export default function RootLayout() {
           <Stack.Screen name="chat" options={{ title: "העוזר של סלי", presentation: "modal" }} />
           <Stack.Screen name="address" options={{ title: "כתובת למשלוח" }} />
           <Stack.Screen name="coverage" options={{ title: "משלוח לכתובת שלי" }} />
+          <Stack.Screen name="my-store" options={{ title: "הסופר הקרוב" }} />
         </Stack>
       </AppStateProvider>
     </SafeAreaProvider>

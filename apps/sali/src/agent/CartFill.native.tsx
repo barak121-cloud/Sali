@@ -22,10 +22,12 @@ type ItemStatus = "pending" | "added" | "already" | "missing" | "out" | "error" 
 interface Candidate { productCode: string; name: string; price: number | null; sellingMethod?: string; raw?: unknown }
 type Phase = "loading" | "login" | "ready" | "filling" | "confirm-replace" | "review" | "checking" | "done" | "stopped";
 
-export default function CartFill({ chainId, splitPart = false, saveOnly = false }: { chainId: string; splitPart?: boolean; saveOnly?: boolean }) {
+export default function CartFill({ chainId, splitPart = false, saveOnly = false, deliveryOnly = false }: { chainId: string; splitPart?: boolean; saveOnly?: boolean; deliveryOnly?: boolean }) {
   const c = useColors();
   const insets = useSafeAreaInsets();
-  const { basket, quote, setQty: setBasketQty, saveCartAsBasket, replaceBasket, setFillActive } = useApp();
+  const { basket, quote, setQty: setBasketQty, saveCartAsBasket, replaceBasket, setFillActive, freshSplit } = useApp();
+  // Split basket: only the items that come by delivery (the fresh ones are bought in person).
+  const deliveryIds = deliveryOnly ? new Set(freshSplit?.deliveryItemIds ?? []) : null;
   // The automatic price collection waits while a store site is open here (it would slow the page).
   useEffect(() => {
     setFillActive(true);
@@ -66,6 +68,7 @@ export default function CartFill({ chainId, splitPart = false, saveOnly = false 
     () =>
       basket
         .filter((b) => !splitPart || (partIds ?? []).includes(b.id))
+        .filter((b) => !deliveryIds || deliveryIds.has(b.id))
         .map((b) => {
           // "No brand preference" items fill with the product the quote chose in this store.
           const chosen = storeQuote?.lines.find((l) => l.itemId === b.id)?.match;
@@ -73,7 +76,8 @@ export default function CartFill({ chainId, splitPart = false, saveOnly = false 
           return { id: b.id, code: chosen?.code ?? b.code, qty: b.qty, name: chosen?.name ?? b.name, query: b.name, codeChain: chosen ? (isSharedBarcode(chosen.code) ? undefined : chainId) : b.codeChain };
         })
         .filter((b) => b.qty > 0 && b.code && (isSharedBarcode(b.code) || b.codeChain === chainId)),
-    [basket, chainId, storeQuote, splitPart, partIds],
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [basket, chainId, storeQuote, splitPart, partIds, deliveryOnly, freshSplit],
   );
   const expectedFor = (id: string) => storeQuote?.lines.find((l) => l.itemId === id && !l.missing)?.amount ?? 0;
 

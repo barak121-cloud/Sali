@@ -11,3 +11,7 @@ export async function locateAddress(): Promise<LocateResult> {
 export function locateErrorText(_: Extract<LocateResult, { ok: false }>): string {
   return "באפליקציית האינטרנט מקלידים את הכתובת.";
 }
+
+export async function geocodePlace(_: string): Promise<{ lat: number; lon: number } | null> {
+  return null;
+}

@@ -12,6 +12,8 @@ import {
   israelDay,
   leafFields,
   onlineStores,
+  physicalBranches,
+  type Branch,
   parseFileName,
   scanBlocks,
   stampToIso,
@@ -240,7 +242,7 @@ function latest(files: Listed[], kind: string, storeId?: string): Listed | undef
 }
 
 /** Collect one chain. `log` gets short status lines (no personal data). */
-export async function collectChain(chainId: string, log: (s: string) => void): Promise<{ result: CollectResult; feedJson?: string }> {
+export async function collectChain(chainId: string, log: (s: string) => void): Promise<{ result: CollectResult; feedJson?: string; branches?: Branch[] }> {
   const def = COLLECT_CHAINS[chainId];
   const result: CollectResult = { chainId, chain: def.name, storeId: "", ok: false };
   try {
@@ -249,6 +251,7 @@ export async function collectChain(chainId: string, log: (s: string) => void): P
     const storesFile = latest(files, "storesfull") ?? latest(files, "stores");
     if (!storesFile) throw new Error("no stores file");
     const stores = await readStores(storesFile.url);
+    const branches = physicalBranches(chainId, stores);
     const online = onlineStores(stores);
     result.candidates = online.slice(0, 5).map((s) => `${s.storeid} ${s.storename ?? ""}`.trim());
     const pick = online.find((s) => latest(files, "pricefull", s.storeid)) ?? online[0];
@@ -283,7 +286,7 @@ export async function collectChain(chainId: string, log: (s: string) => void): P
     };
     Object.assign(result, { ok: true, items: items.length, promos: promos.length, updatedAt, sourceAt: updatedAt });
     log(`${def.name}: ${items.length} מוצרים, ${promos.length} מבצעים (סניף ${pick.storeid})`);
-    return { result, feedJson: JSON.stringify(feed) };
+    return { result, feedJson: JSON.stringify(feed), branches };
   } catch (e) {
     result.error = e instanceof Error ? e.message : String(e);
     log(`${def.name}: נכשל (${result.error})`);

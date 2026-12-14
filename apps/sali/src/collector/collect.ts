@@ -14,7 +14,7 @@ export const COLLECT_CHAINS: Record<string, { name: string }> = {
   "hazi-hinam": { name: "חצי חינם" },
 };
 export const collectorAvailable = false;
-export async function collectChain(chainId: string, _log: (s: string) => void): Promise<{ result: CollectResult; feedJson?: string }> {
+export async function collectChain(chainId: string, _log: (s: string) => void): Promise<{ result: CollectResult; feedJson?: string; branches?: import("@sali/core").Branch[] }> {
   return { result: { chainId, chain: COLLECT_CHAINS[chainId]?.name ?? chainId, storeId: "", ok: false, error: "android-only" } };
 }
 export async function uploadFeed(_chainId: string, _feedJson: string, _result: CollectResult, _code: string): Promise<string | true> {

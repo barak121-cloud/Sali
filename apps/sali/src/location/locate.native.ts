@@ -52,3 +52,13 @@ export function locateErrorText(r: Extract<LocateResult, { ok: false }>): string
       return `לא הצלחתי לקרוא מיקום${r.detail ? ` (${r.detail})` : ""}. הקלידו את הכתובת.`;
   }
 }
+
+/** A public place (a branch address) to a point, with the phone's geocoder. Null when unknown. */
+export async function geocodePlace(text: string): Promise<{ lat: number; lon: number } | null> {
+  try {
+    const r = await Location.geocodeAsync(text);
+    return r[0] ? { lat: r[0].latitude, lon: r[0].longitude } : null;
+  } catch {
+    return null;
+  }
+}

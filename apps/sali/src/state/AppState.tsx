@@ -25,6 +25,8 @@ import {
   type CoverageStatus,
   coverageOf,
   setCoverage,
+  quoteFreshSplit,
+  type FreshSplit,
   type FeedIndex,
   type QuoteResult,
   type SearchHit,
@@ -36,6 +38,7 @@ import { COLLECT_CHAINS, PROXY_BASE, collectChain, collectorAvailable, resetStop
 import { connection, mayDownloadNow } from "@/net/dataPolicy";
 import { backgroundUpdate } from "@/updates";
 import { logProblem, setActivity } from "@/diag/errorLog";
+import { MY_STORE_KEY, saveCollectedBranches, type MyStore } from "@/state/branches";
 import { getConnectionCode, setConnectionCode } from "@/storage/secret";
 
 type FeedStatus = "idle" | "loading" | "error";
@@ -82,6 +85,12 @@ interface AppState {
   setUploadCode: (code: string) => void;
   /** The cart-fill screen is open: the automatic price collection waits. */
   setFillActive: (active: boolean) => void;
+  /** Split basket: fresh items in person at the nearby supermarket, the rest by delivery. */
+  freshSplit: FreshSplit | null;
+  /** Per item: true = buy in person, false = delivery, undefined = the default for its type. */
+  setInStore: (id: string, inStore: boolean | undefined) => void;
+  myStore: MyStore | null;
+  setMyStore: (s: MyStore | null) => void;
   /** Which chains deliver to the saved address (COV-3); "no" leaves the comparison. */
   coverage: CoverageState | null;
   setChainCoverage: (chainId: string, status: CoverageStatus) => void;
@@ -295,6 +304,15 @@ export function AppStateProvider({ children }: { children: React.ReactNode }) {
 
   const [address, setAddressState] = useState<DeliveryAddress | null>(null);
   const [coverage, setCoverageState] = useState<CoverageState | null>(null);
+  const [myStore, setMyStoreState] = useState<MyStore | null>(null);
+  useEffect(() => {
+    void readJson<MyStore | null>(kv, MY_STORE_KEY, null).then(setMyStoreState, () => {});
+  }, []);
+  const setMyStore = useCallback((st: MyStore | null) => {
+    setMyStoreState(st);
+    if (st) void writeJson(kv, MY_STORE_KEY, st);
+    else void kv.remove(MY_STORE_KEY);
+  }, []);
   useEffect(() => {
     void readJson<CoverageState | null>(kv, "coverage.v1", null).then(setCoverageState, () => {});
   }, []);
@@ -349,7 +367,8 @@ export function AppStateProvider({ children }: { children: React.ReactNode }) {
     try {
       for (const chainId of Object.keys(COLLECT_CHAINS)) {
         setActivity(`איסוף ${COLLECT_CHAINS[chainId].name}`);
-        const { result, feedJson } = await collectChain(chainId, log);
+        const { result, feedJson, branches } = await collectChain(chainId, log);
+        if (branches) await saveCollectedBranches(chainId, branches).catch(() => {});
         if (result.error && result.error !== "נעצר") logProblem(`איסוף ${result.chain}`, result.error);
         if (result.error === "נעצר") {
           log("האיסוף נעצר");
@@ -508,9 +527,8 @@ export function AppStateProvider({ children }: { children: React.ReactNode }) {
     [saveBasket],
   );
 
-  const quote = useMemo(() => {
-    if (!feeds.length || !basket.some((b) => b.qty > 0)) return null;
-    const stores = feeds
+  const quoteStores = useMemo(() => {
+    return feeds
       .filter((f) => settings.enabledChains.includes(f.chainId))
       // COV-3: a chain the user marked as not delivering to his address is left out.
       .filter((f) => coverageOf(coverage, f.chainId, address).status !== "no")
@@ -522,13 +540,32 @@ export function AppStateProvider({ children }: { children: React.ReactNode }) {
         clubMember: !!settings.clubs?.[f.chainId],
         typeItems: catalog?.byStore.get(f.chainId),
       }));
-    return quoteBasket(basket, stores, { day: deliveryDay });
-  }, [basket, feeds, settings, deliveryDay, catalog, coverage, address]);
+  }, [feeds, settings, catalog, coverage, address]);
+
+  const quote = useMemo(() => {
+    if (!feeds.length || !basket.some((b) => b.qty > 0)) return null;
+    return quoteBasket(basket, quoteStores, { day: deliveryDay });
+  }, [basket, feeds.length, quoteStores, deliveryDay]);
+
+  // Sold by weight in any feed = fresh by default (produce, meat, fish).
+  const weightedOf = useCallback(
+    (b: BasketItem) => feeds.some((f) => f.items.get(b.code)?.weighted),
+    [feeds],
+  );
+  const freshSplit = useMemo(() => {
+    if (!feeds.length || !basket.some((b) => b.qty > 0)) return null;
+    return quoteFreshSplit(basket, quoteStores, { day: deliveryDay }, weightedOf);
+  }, [basket, feeds.length, quoteStores, deliveryDay, weightedOf]);
+
+  const setInStore = useCallback(
+    (id: string, inStore: boolean | undefined) => saveBasket((prev) => prev.map((p) => (p.id === id ? { ...p, inStore } : p))),
+    [saveBasket],
+  );
 
   const value: AppState = {
     ready, basket, settings, feeds, feedIndex, feedStatus, feedError, getSearchIndex, quote,
     addFromHit, catalog, addProduct, addType, setItemQty: setQty, setQty, removeItem, restoreItem, replaceBasket, saveCartAsBasket, setTerms, setClub, setDeliveryOffset, deliveryDay, refreshFeeds,
-    collectNow, stopCollect: stopCollection, collecting, collectingAuto, collectLog, collectResults, uploadCode, setUploadCode, address, setAddress, setFillActive, coverage, setChainCoverage,
+    collectNow, stopCollect: stopCollection, collecting, collectingAuto, collectLog, collectResults, uploadCode, setUploadCode, address, setAddress, setFillActive, coverage, setChainCoverage, freshSplit, setInStore, myStore, setMyStore,
   };
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
 }

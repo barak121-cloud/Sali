@@ -15,6 +15,9 @@ export interface BasketItem {
   qty: number;
   mode: ItemMode;
   addedAt: number;
+  /** Bought in person at the nearby supermarket (fresh, or to see its quality); unset = the
+   * default from freshByDefault(). Delivery gets the rest (split basket, 2026-12-14). */
+  inStore?: boolean;
 }
 
 export interface ChainTerms {

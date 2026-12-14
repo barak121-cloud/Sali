@@ -268,7 +268,7 @@ async def build_store(chain_id: str, work: Path) -> tuple[dict, list[list] | Non
         # Diagnostics: every store of the chain with its name and type, to pick the online store.
         sfiles = await asyncio.wait_for(download(enum, work / f"{chain_id}-allstores", "STORE_FILE"), 120)
         (work / f"stores-{chain_id}.json").write_text(json.dumps(
-            [{k: s.get(k, "") for k in ("storeid", "storename", "storetype", "city")} for s in parse_stores(sfiles[0])],
+            [{k: s.get(k, "") for k in ("storeid", "storename", "storetype", "address", "city")} for s in parse_stores(sfiles[0])],
             ensure_ascii=False), encoding="utf-8")
         meta["_storesFile"] = str(work / f"stores-{chain_id}.json")
     except Exception:  # noqa: BLE001 - diagnostics only

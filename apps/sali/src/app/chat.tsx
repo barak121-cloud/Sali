@@ -23,7 +23,7 @@ const clampQty = (v: unknown, min: number) => Math.min(99, Math.max(min, Math.ro
 
 const SUGGESTIONS: Record<string, string[]> = {
   basket: ["תוסיף חלב 3% וביצים L", "מה הכי יקר בסל?", "תשמור את העגלה מרמי לוי כסל"],
-  results: ["למה הרשת הזו זולה יותר?", "תמלא לי את העגלה", "מה אם המשלוח מחרתיים?"],
+  results: ["מה הסל המיטבי שלי?", "למה הרשת הזו זולה יותר?", "תמלא לי את העגלה"],
 };
 
 export default function Chat() {
@@ -159,6 +159,31 @@ export default function Chat() {
             lines: s.lines.map((l) => ({ name: l.name, qty: l.qty, amount: l.amount, promo: l.promoDesc ?? null, missing: l.missing })),
           },
         };
+      }
+      case "get_fresh_split": {
+        await settle();
+        const fs = appRef.current.freshSplit;
+        if (!fs) return { result: "אין עדיין השוואה" };
+        const names = new Map(appRef.current.basket.map((b) => [b.id, `${b.name} × ${b.qty}`]));
+        const mine = appRef.current.myStore;
+        return {
+          result: {
+            delivery: fs.delivery ? { chain: fs.delivery.name, total: fs.delivery.total, fee: fs.delivery.deliveryFee, below_min_by: fs.delivery.belowMinBy } : null,
+            delivery_items: fs.deliveryItemIds.map((id) => ({ item_id: id, name: names.get(id) })),
+            in_store_items: fs.inStoreItemIds.map((id) => ({ item_id: id, name: names.get(id) })),
+            my_store: mine ? `${chainNames[mine.chainId]} ${mine.name}` : null,
+            in_store_estimate_by_chain: fs.inStore.map((x) => ({ chain: x.name, estimate: x.subtotal, missing: x.missingCount })),
+          },
+        };
+      }
+      case "set_in_store": {
+        const it = find(String(input.item_id));
+        if (!it) return { result: "פריט לא נמצא", error: true };
+        const next = input.reset ? undefined : Boolean(input.in_store);
+        a.setInStore(it.id, next);
+        await settle();
+        cards.push({ kind: "done", text: `${it.name}: ${next === undefined ? "לפי סוג המוצר" : next ? "בסופר" : "במשלוח"}`, undoId: mkUndo(() => appRef.current.setInStore(it.id, it.inStore)) });
+        return { result: "ok" };
       }
       case "remember": {
         // Read fresh: a fill may have saved approved substitutes since the chat opened.

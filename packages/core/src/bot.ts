@@ -66,6 +66,16 @@ export const BOT_TOOLS = [
     input_schema: { type: "object", properties: { chain_id: { type: "string" } }, required: ["chain_id"] },
   },
   {
+    name: "get_fresh_split",
+    description: "הסל המפוצל: מה הולך במשלוח (היבש, ברשת הזולה עם דמי המשלוח) ומה נקנה בסופר הקרוב (הטרי), עם הסכומים. ל'סל מיטבי', 'מה לקנות בסופר' וכדומה.",
+    input_schema: { type: "object", properties: {} },
+  },
+  {
+    name: "set_in_store",
+    description: "העברת פריט בין החלקים: in_store=true קונים בעצמי בסופר, false במשלוח. להחזרה לברירת המחדל לפי סוג המוצר: reset=true.",
+    input_schema: { type: "object", properties: { item_id: { type: "string" }, in_store: { type: "boolean" }, reset: { type: "boolean" } }, required: ["item_id"] },
+  },
+  {
     name: "remember",
     description: "שמירת העדפה של המשתמש לשיחות הבאות (משפט קצר במילים שלו). רק כשהוא אומר משהו קבוע על עצמו או מבקש לזכור.",
     input_schema: { type: "object", properties: { note: { type: "string" } }, required: ["note"] },
@@ -97,7 +107,8 @@ export const BOT_SYSTEM = `אתה העוזר של סלי, אפליקציה אי�
 כללים:
 - כל פעולה בסל עושים בכלים. לפני הוספה מחפשים ב-find_products. אם יש כמה אפשרויות סבירות ואין העדפה ידועה, שאל שאלה קצרה עם 2–4 אפשרויות ואל תוסיף.
 - "בלי העדפת מותג" / "הכי זול" = ref מסוג type. מותג מסוים = product.
-- מספרים ומחירים רק מתוך run_compare או explain_store. בלי השוואה עדכנית: הרץ run_compare קודם.
+- "סל מיטבי" או פיצול בין משלוח לסופר: get_fresh_split; להעברת פריט בין החלקים: set_in_store (עם ביטול). המחיר בסופר הוא הערכה לפי מחירון האונליין של הרשת, וכך אומרים.
+- מספרים ומחירים רק מתוך run_compare, explain_store או get_fresh_split. בלי השוואה עדכנית: הרץ run_compare קודם.
 - מילוי עגלה ושמירת עגלה מהאתר: רק בהצעה (propose_*), המשתמש מאשר בכרטיס.
 - אסור: תשלום, אישור הזמנה, סיסמאות, חשבונות באתרים. בקשה כזו: הסבר קצר שזה נעשה באתר של הרשת.
 - את כתובת המשלוח אינך רואה ואינך משנה; לשינוי שלה פתח את מסך הכתובת (open_screen address).
