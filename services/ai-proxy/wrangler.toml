@@ -15,7 +15,9 @@ MAX_TOKENS_CAP = "2048"
 # Browsers may read answers only from the web app. The Android app sends no Origin header,
 # so this does not affect it. Device tokens are still the real gate.
 ALLOWED_ORIGIN = "https://sali-app.barak121.workers.dev"
-# Messages API calls per device per day (a bot message can take up to 8). Rule 4.
+# Per device per day (rule 4): bot messages (one per x-sali-turn id) and Messages API calls
+# (a message can take up to 8 calls).
+DAILY_MESSAGE_CAP = "50"
 DAILY_CALL_CAP = "400"
 
 # Secrets (never in this file or in GitHub): ANTHROPIC_API_KEY, DEVICE_TOKENS, FEED_UPLOAD_CODE.

@@ -62,6 +62,8 @@ const blocked = [
   { chainId: "rami-levy", kind: "navigate", url: "https://www.shufersal.co.il/online/he/" },
   { chainId: "shufersal", kind: "navigate", url: "http://www.shufersal.co.il/online/he/" },
   { chainId: "rami-levy", kind: "navigate", url: "javascript:alert(1)" },
+  { chainId: "shufersal", kind: "navigate", url: "https://www.shufersal.co.il/online/he/%63heckout" },
+  { chainId: "shufersal", kind: "navigate", url: "https://www.shufersal.co.il/online/he/%E0%A4%A" },
 ] as const;
 
 test("guard allows ordinary shopping actions", () => {

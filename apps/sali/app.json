@@ -62,10 +62,11 @@
       [
         "expo-secure-store",
         {
-          "configureAndroidBackup": true,
+          "configureAndroidBackup": false,
           "faceIDPermission": false
         }
-      ]
+      ],
+      "./plugins/withNoDataExtraction.js"
     ],
     "experiments": {
       "typedRoutes": false

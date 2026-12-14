@@ -24,10 +24,23 @@ export function leafFields(block: string): Record<string, string> {
   return out;
 }
 
+const blockRe = (name: string) => new RegExp(`<${name}(?:\\s[^>]*)?>([\\s\\S]*?)</${name}\\s*>`, "gi");
+
 /** Every block whose element name matches `name` (case-insensitive). */
 export function blocks(xml: string, name: string): string[] {
-  const re = new RegExp(`<${name}(?:\\s[^>]*)?>([\\s\\S]*?)</${name}\\s*>`, "gi");
-  return [...xml.matchAll(re)].map((m) => m[1]);
+  return [...xml.matchAll(blockRe(name))].map((m) => m[1]);
+}
+
+/** blocks() that hands control back every `every` matches (large files on the phone). */
+export async function blocksAsync(xml: string, name: string, pause: () => Promise<void>, every = 300): Promise<string[]> {
+  const re = blockRe(name);
+  const out: string[] = [];
+  let m: RegExpExecArray | null;
+  while ((m = re.exec(xml))) {
+    out.push(m[1]);
+    if (out.length % every === 0) await pause();
+  }
+  return out;
 }
 
 const num = (s: string | undefined): number | null => {
@@ -89,7 +102,7 @@ export function compactItemsXml(xml: string): RawItem[] {
  * screen keeps responding while a large price file is read in the background. */
 export async function compactItemsXmlAsync(xml: string, pause: () => Promise<void>, every = 400): Promise<RawItem[]> {
   const best = new Map<string, { updated: string; row: RawItem }>();
-  const list = blocks(xml, "Item");
+  const list = await blocksAsync(xml, "Item", pause);
   for (let i = 0; i < list.length; i++) {
     addItemRow(best, list[i]);
     if (i % every === every - 1) await pause();
@@ -192,7 +205,7 @@ export function compactPromosXml(xml: string, prices: Map<string, number>, today
 /** compactPromosXml that hands control back every `every` promotions (see compactItemsXmlAsync). */
 export async function compactPromosXmlAsync(xml: string, prices: Map<string, number>, today: string, pause: () => Promise<void>, every = 100): Promise<RawPromo[]> {
   const out: RawPromo[] = [];
-  const list = blocks(xml, "Promotion");
+  const list = await blocksAsync(xml, "Promotion", pause);
   for (let i = 0; i < list.length; i++) {
     const row = promoRow(list[i], prices, today);
     if (row) out.push(row);
@@ -200,6 +213,30 @@ export async function compactPromosXmlAsync(xml: string, prices: Map<string, num
   }
   return out;
 }
+
+/** bytesToText that hands control back about every 256 KB, so the screen keeps responding. */
+export async function bytesToTextAsync(u8: Uint8Array, pause: () => Promise<void>, step = 262144): Promise<string> {
+  const utf16 = u8.length >= 2 && u8[0] === 0xff && u8[1] === 0xfe;
+  let start = utf16 ? 2 : u8[0] === 0xef && u8[1] === 0xbb && u8[2] === 0xbf ? 3 : 0;
+  const parts: string[] = [];
+  while (start < u8.length) {
+    let end = Math.min(u8.length, start + step);
+    if (utf16) end -= (end - start) % 2;
+    else while (end < u8.length && (u8[end] & 0xc0) === 0x80) end++; // never split a UTF-8 character
+    parts.push(utf16 ? bytesToText(concatBom(u8.subarray(start, end))) : bytesToText(u8.subarray(start, end)));
+    start = end;
+    await pause();
+  }
+  return parts.join("");
+}
+
+const concatBom = (body: Uint8Array): Uint8Array => {
+  const out = new Uint8Array(body.length + 2);
+  out[0] = 0xff;
+  out[1] = 0xfe;
+  out.set(body, 2);
+  return out;
+};
 
 /** Bytes of a transparency file (already gunzipped) to text: UTF-16 with a BOM, else UTF-8. */
 export function bytesToText(u8: Uint8Array): string {

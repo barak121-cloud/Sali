@@ -75,7 +75,7 @@ function feedEnv(code?: string) {
   } as any;
 }
 import { gzipSync } from "node:zlib";
-const gz = new Uint8Array(gzipSync(Buffer.from('{"v":1}')));
+const gz = new Uint8Array(gzipSync(Buffer.from('{"v":1,"chainId":"victory","storeId":"097","items":[]}')));
 
 test("feed upload needs the connection code; reads are public", async () => {
   const env = feedEnv("s3cret-code");
@@ -122,17 +122,33 @@ test("a gzip that claims to unpack to more than 30 MB is refused (phones unpack 
   assert.equal(res.status, 413);
 });
 
-test("daily cap per device: the next call after the cap is refused and nothing is forwarded", async () => {
+test("daily caps per device: messages (by turn id) and calls; nothing is forwarded after the cap", async () => {
   const fe = feedEnv("conn");
-  const env = { ...fe, ANTHROPIC_API_KEY: "k", ALLOWED_MODELS: "claude-haiku-5-5", DAILY_CALL_CAP: "2" } as any;
+  const env = { ...fe, ANTHROPIC_API_KEY: "k", ALLOWED_MODELS: "claude-haiku-5-5", DAILY_MESSAGE_CAP: "2", DAILY_CALL_CAP: "5" } as any;
   let calls = 0;
   const fake = async () => { calls++; return new Response("{}", { status: 200 }); };
-  const req = (dev: string) =>
-    new Request("https://x/v1/messages", { method: "POST", headers: { "x-sali-device": dev, "content-type": "application/json" }, body: JSON.stringify({ model: "claude-haiku-5-5", max_tokens: 10, messages: [{ role: "user", content: "hi" }] }) });
-  assert.equal((await handle(req("conn"), env, fake as any)).status, 200);
-  assert.equal((await handle(req("conn"), env, fake as any)).status, 200);
-  assert.equal((await handle(req("conn"), env, fake as any)).status, 429);
-  assert.equal(calls, 2);
+  const req = (turn: string) =>
+    new Request("https://x/v1/messages", { method: "POST", headers: { "x-sali-device": "conn", "x-sali-turn": turn, "content-type": "application/json" }, body: JSON.stringify({ model: "claude-haiku-5-5", max_tokens: 10, messages: [{ role: "user", content: "hi" }] }) });
+  // Message 1 with three tool rounds, message 2 with one: 4 calls, 2 messages.
+  for (const t of ["a", "a", "a", "b"]) assert.equal((await handle(req(t), env, fake as any)).status, 200);
+  assert.equal((await handle(req("c"), env, fake as any)).status, 429); // a third message
+  assert.equal((await handle(req("b"), env, fake as any)).status, 200); // still message 2
+  assert.equal((await handle(req("b"), env, fake as any)).status, 429); // call cap 5
+  assert.equal(calls, 5);
+});
+
+test("server tools are dropped; only the app's own tools are forwarded", async () => {
+  let sent: any;
+  const spy = async (_: string, init: RequestInit) => { sent = JSON.parse(String(init.body)); return new Response("{}"); };
+  await handle(post({ ...ok, tools: [{ name: "add_item", input_schema: { type: "object" } }, { type: "web_search_20250305", name: "web_search" }] }), env, spy);
+  assert.deepEqual(sent.tools.map((t: any) => t.name), ["add_item"]);
+});
+
+test("an upload that is not this chain's feed is refused", async () => {
+  const env = feedEnv("c");
+  const other = new Uint8Array(gzipSync(Buffer.from('{"v":1,"chainId":"carrefour","items":[]}')));
+  const res = await handle(new Request("https://x/v1/feed/victory.json", { method: "PUT", body: other, headers: { "x-sali-upload": "c", "x-sali-meta": encodeURIComponent(JSON.stringify({ items: 5000 })) } }), env);
+  assert.equal(res.status, 400);
 });
 
 test("the internal cap route cannot be reached from outside", async () => {

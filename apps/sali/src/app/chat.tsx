@@ -6,7 +6,7 @@ import { KeyboardAvoidingView, Platform, Pressable, ScrollView, TextInput, View 
 import { Stack, router, useLocalSearchParams } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Send } from "lucide-react-native";
-import { botContext, chainNames, scrubMessage, search, searchTypes, summarizeQuote, type BotMemory } from "@sali/core";
+import { botContext, chainNames, scrubAddressText, scrubMessage, search, searchTypes, summarizeQuote, type BotMemory } from "@sali/core";
 import { SUPPORTED_FILL_CHAINS } from "@sali/site-scripts";
 import { useApp } from "@/state/AppState";
 import { Card, T, TextButton } from "@/components/ui";
@@ -28,7 +28,10 @@ const SUGGESTIONS: Record<string, string[]> = {
 export default function Chat() {
   const c = useColors();
   const insets = useSafeAreaInsets();
-  const { from } = useLocalSearchParams<{ from?: string }>();
+  // Only the two screens that link here; any other value (a crafted sali:// link) is ignored,
+  // because the screen name goes into the assistant's context.
+  const { from: fromParam } = useLocalSearchParams<{ from?: string }>();
+  const from = fromParam === "results" ? "results" : "basket";
   const app = useApp();
   const appRef = useRef(app);
   appRef.current = app;
@@ -92,9 +95,11 @@ export default function Chat() {
           label = `${t.label} (כל מותג)`;
         } else if (ref.startsWith("product:")) {
           const [code, codeChain] = ref.slice(8).split("@");
-          const hit = search(a.getSearchIndex(), code, 1).find((h) => h.code === code) ?? null;
-          const name = hit?.name ?? code;
-          id = a.addProduct({ code, codeChain: codeChain || undefined, name, maker: hit?.maker ?? "" }, qty);
+          // Only a product that exists in the price files: never a name the model made up.
+          const hit = search(a.getSearchIndex(), code, 20).find((h) => h.code === code && (!codeChain || h.codeChain === codeChain)) ?? null;
+          if (!hit) return { result: "המוצר לא נמצא בקבצי המחירים. חפש שוב ב-find_products.", error: true };
+          const name = hit.name;
+          id = a.addProduct({ code, codeChain: codeChain || undefined, name, maker: hit.maker ?? "" }, qty);
           label = name;
         } else return { result: "ref לא תקין", error: true };
         await settle();
@@ -155,7 +160,8 @@ export default function Chat() {
         };
       }
       case "remember": {
-        const m = memory.current ?? (await loadMemory());
+        // Read fresh: a fill may have saved approved substitutes since the chat opened.
+        const m = await loadMemory();
         const note = scrubMessage(String(input.note ?? "")).slice(0, 120);
         if (note && !m.notes.includes(note)) m.notes = [...m.notes, note].slice(-30);
         memory.current = m;
@@ -164,7 +170,7 @@ export default function Chat() {
         return { result: "ok" };
       }
       case "forget": {
-        const m = memory.current ?? (await loadMemory());
+        const m = await loadMemory();
         const i = Number(input.index);
         const gone = m.notes[i];
         m.notes = m.notes.filter((_, k) => k !== i);
@@ -208,10 +214,12 @@ export default function Chat() {
     const cards: ChatCard[] = [];
     let answer: string;
     try {
-      const history: ApiMessage[] = chat.slice(-10).map((m) => ({ role: m.role, content: scrubMessage(m.text) || "…" }));
+      const clean = (t: string) => scrubAddressText(scrubMessage(t), appRef.current.address);
+      const history: ApiMessage[] = chat.slice(-10).map((m) => ({ role: m.role, content: clean(m.text) || "…" }));
+      memory.current = await loadMemory();
       answer = await runTurn(
         history,
-        scrubMessage(msg),
+        clean(msg),
         () =>
           botContext({
             basket: appRef.current.basket,

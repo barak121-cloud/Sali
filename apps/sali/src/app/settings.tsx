@@ -149,7 +149,7 @@ export default function SettingsScreen() {
         הסל, הכתובת וההגדרות נשמרים רק בטלפון הזה. קוד החיבור שמור במאגר המוצפן של הטלפון. הכתובת יוצאת מהטלפון רק כשמבקשים: "המיקום שלי" (שירות המיקום של הטלפון) ו"בדיקה במפה" (וייז או גוגל מפות). לעוזר נשלחים רק שמות מוצרים, כמויות וההשוואה.
       </T>
 
-      {Platform.OS === "android" && (
+      {Platform.OS === "android" && __DEV__ && (
         <>
           <SectionTitle>בדיקות</SectionTitle>
           <View style={{ marginHorizontal: space.l }}>

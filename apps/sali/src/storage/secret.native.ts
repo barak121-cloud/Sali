@@ -1,5 +1,6 @@
-// The connection code (it is also the device token for the bot) lives in the Android Keystore
-// through expo-secure-store, not in the app's SQLite file (CLAUDE.md rule 3).
+// The connection code (it is also the device token for the bot) is kept by expo-secure-store,
+// encrypted with a key in the Android Keystore, not in the app's SQLite file (CLAUDE.md rule 3).
+// keychainAccessible applies on iOS only; Android needs no option for this.
 import * as SecureStore from "expo-secure-store";
 import { kv } from "./kv";
 

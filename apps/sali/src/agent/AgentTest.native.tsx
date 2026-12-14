@@ -117,7 +117,9 @@ export default function AgentTest({ chainId: initial }: { chainId?: string }) {
           ref={web}
           source={{ uri: chainSites[chainId] }}
           key={chainId}
-          originWhitelist={["https://*"]}
+          originWhitelist={["*"]}
+          geolocationEnabled={false}
+          mediaCapturePermissionGrantType="deny"
           javaScriptEnabled
           domStorageEnabled
           sharedCookiesEnabled
@@ -126,10 +128,14 @@ export default function AgentTest({ chainId: initial }: { chainId?: string }) {
           injectedJavaScriptBeforeContentLoaded={pageGuardScript()}
           onMessage={onMessage}
           onShouldStartLoadWithRequest={(req: { url: string; isTopFrame?: boolean }) => {
+            // Empty frames (about:blank) may load inside the page; nothing else that is not http(s),
+            // and no other app is ever opened from here (market://, whatsapp://, sali://…).
+            if (/^about:(blank|srcdoc)$/.test(req.url)) return req.isTopFrame === false;
             if (!req.url.startsWith("http")) return false;
             const g = guard({ chainId, kind: "navigate", url: req.url });
-            if (!g.allowed && req.isTopFrame) add(`ניווט נחסם (${g.reason}): ${new URL(req.url).hostname}`);
-            return g.allowed || !req.isTopFrame;
+            if (!g.allowed && req.isTopFrame !== false) add(`ניווט נחסם (${g.reason}): ${new URL(req.url).hostname}`);
+            // Android does not report isTopFrame: undefined counts as top-level.
+            return g.allowed || req.isTopFrame === false;
           }}
           onLoadEnd={() => {
             if (step === "search") {

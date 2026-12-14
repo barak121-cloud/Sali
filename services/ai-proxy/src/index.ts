@@ -19,6 +19,7 @@ export interface Env {
   FEED_UPLOAD_CODE?: string; // secret: the connection code typed once in the Android app
   FEEDS?: DurableObjectNamespaceLike; // binding: prices collected by the Android phone in Israel
   DAILY_CALL_CAP?: string; // var: Messages API calls per device per day (one bot message can take several)
+  DAILY_MESSAGE_CAP?: string; // var: bot messages per device per day (rule 4), counted by the x-sali-turn header
 }
 
 // Minimal shapes so the handler can be tested without the Workers runtime types.
@@ -38,6 +39,7 @@ const MAX_FEED_BYTES = 1_900_000;
 const MAX_FEED_UNPACKED = 30_000_000;
 const MIN_FEED_ITEMS = 1000;
 const DEFAULT_DAILY_CALLS = 400;
+const DEFAULT_DAILY_MESSAGES = 50;
 
 const VERSION = "0.3.0";
 const ANTHROPIC_URL = "https://api.anthropic.com/v1/messages";
@@ -69,12 +71,41 @@ async function tokenHash(token: string): Promise<string> {
 }
 
 /** One more call for this device today; false when the daily cap is reached. */
-async function underDailyCap(env: Env, token: string): Promise<boolean> {
+async function underDailyCap(env: Env, token: string, turn: string): Promise<boolean> {
   if (!env.FEEDS) return true; // no store bound (tests, first deploy): the spend cap in the Anthropic console still holds
-  const cap = Number(env.DAILY_CALL_CAP || DEFAULT_DAILY_CALLS);
+  const q = new URLSearchParams({
+    h: await tokenHash(token),
+    t: turn.slice(0, 40),
+    calls: String(Number(env.DAILY_CALL_CAP || DEFAULT_DAILY_CALLS)),
+    msgs: String(Number(env.DAILY_MESSAGE_CAP || DEFAULT_DAILY_MESSAGES)),
+  });
   const stub = env.FEEDS.get(env.FEEDS.idFromName("caps"));
-  const res = await stub.fetch(new Request(`https://internal/internal/cap?h=${await tokenHash(token)}&cap=${cap}`, { method: "POST" }));
+  const res = await stub.fetch(new Request(`https://internal/internal/cap?${q}`, { method: "POST" }));
   return res.status === 200;
+}
+
+/** Only the app's own tools: Anthropic server tools (web search, code execution…) cost extra. */
+function customToolsOnly(tools: unknown): unknown {
+  if (!Array.isArray(tools)) return tools;
+  return tools.filter((t) => t && typeof t === "object" && (!("type" in t) || (t as { type?: string }).type === "custom"));
+}
+
+/** The first bytes of an uploaded feed, unpacked: must be this chain's compact feed. */
+async function feedLooksRight(buf: ArrayBuffer, chain: string): Promise<boolean> {
+  try {
+    const reader = new Blob([buf]).stream().pipeThrough(new DecompressionStream("gzip")).getReader();
+    const dec = new TextDecoder();
+    let head = "";
+    while (head.length < 64) {
+      const { value, done } = await reader.read();
+      if (done) break;
+      head += dec.decode(value, { stream: true });
+    }
+    void reader.cancel().catch(() => {});
+    return head.startsWith(`{"v":1,"chainId":${JSON.stringify(chain)}`);
+  } catch {
+    return false;
+  }
 }
 
 function cors(env: Env): Record<string, string> {
@@ -106,7 +137,7 @@ export async function handle(req: Request, env: Env, doFetch: FetchLike = fetch)
 
   if (Number(req.headers.get("content-length") || 0) > MAX_BODY_BYTES) return json(413, { error: "too_large" }, env);
   const raw = await req.text();
-  if (raw.length > MAX_BODY_BYTES) return json(413, { error: "too_large" }, env);
+  if (new TextEncoder().encode(raw).length > MAX_BODY_BYTES) return json(413, { error: "too_large" }, env);
 
   let body: Record<string, unknown>;
   try {
@@ -122,8 +153,10 @@ export async function handle(req: Request, env: Env, doFetch: FetchLike = fetch)
   const forwarded: Record<string, unknown> = {};
   for (const k of FORWARDED_FIELDS) if (k in body) forwarded[k] = body[k];
   forwarded.max_tokens = Math.min(Number(body.max_tokens) || cap, cap);
+  if ("tools" in forwarded) forwarded.tools = customToolsOnly(forwarded.tools);
   if (!Array.isArray(forwarded.messages)) return json(400, { error: "messages_required" }, env);
-  if (!(await underDailyCap(env, token))) return json(429, { error: "daily_cap" }, env);
+  const turn = req.headers.get("x-sali-turn") || `call-${Date.now()}-${Math.random()}`;
+  if (!(await underDailyCap(env, token, turn))) return json(429, { error: "daily_cap" }, env);
 
   const upstream = await doFetch(ANTHROPIC_URL, {
     method: "POST",
@@ -169,14 +202,20 @@ export class FeedStore {
     const st = this.ctx.storage;
     if (req.method === "POST" && url.pathname === "/internal/cap") {
       // Daily calls per device hash; yesterday's counts are dropped on the first call of a new day.
+      // A new turn id = a new bot message; calls with the same id are the tool rounds of one message.
       const day = new Date().toISOString().slice(0, 10);
       const h = (url.searchParams.get("h") ?? "").slice(0, 32);
-      const cap = Number(url.searchParams.get("cap")) || DEFAULT_DAILY_CALLS;
-      const cur = (await st.get<{ day: string; n: Record<string, number> }>("caps")) ?? { day, n: {} };
+      const turn = (url.searchParams.get("t") ?? "").slice(0, 40);
+      const callCap = Number(url.searchParams.get("calls")) || DEFAULT_DAILY_CALLS;
+      const msgCap = Number(url.searchParams.get("msgs")) || DEFAULT_DAILY_MESSAGES;
+      type Count = { calls: number; msgs: number; last: string };
+      const cur = (await st.get<{ day: string; n: Record<string, Count> }>("caps2")) ?? { day, n: {} };
       const counts = cur.day === day ? cur.n : {};
-      if ((counts[h] ?? 0) >= cap) return new Response('{"error":"daily_cap"}', { status: 429 });
-      counts[h] = (counts[h] ?? 0) + 1;
-      await st.put("caps", { day, n: counts });
+      const c = counts[h] ?? { calls: 0, msgs: 0, last: "" };
+      const newMsg = !turn || turn !== c.last;
+      if (c.calls >= callCap || (newMsg && c.msgs >= msgCap)) return new Response('{"error":"daily_cap"}', { status: 429 });
+      counts[h] = { calls: c.calls + 1, msgs: c.msgs + (newMsg ? 1 : 0), last: turn };
+      await st.put("caps2", { day, n: counts });
       return new Response("{}", { status: 200 });
     }
     if (req.method === "GET" && url.pathname === "/v1/feed/index.json") {
@@ -200,6 +239,7 @@ export class FeedStore {
     const n = u8.length;
     const unpacked = (u8[n - 4] | (u8[n - 3] << 8) | (u8[n - 2] << 16) | (u8[n - 1] << 24)) >>> 0;
     if (unpacked > MAX_FEED_UNPACKED) return new Response('{"error":"too_large_unpacked"}', { status: 413 });
+    if (!(await feedLooksRight(buf, chain))) return new Response('{"error":"not_a_feed"}', { status: 400 });
     let meta: Record<string, unknown> = {};
     try {
       meta = JSON.parse(decodeURIComponent(req.headers.get("x-sali-meta") ?? "%7B%7D"));

@@ -5,7 +5,7 @@ import * as Location from "expo-location";
 import { addressFromGeocode, type DeliveryAddress } from "@sali/core";
 
 export type LocateResult =
-  | { ok: true; address: Pick<DeliveryAddress, "city" | "street" | "number" | "lat" | "lon"> }
+  | { ok: true; address: Pick<DeliveryAddress, "city" | "street" | "number" | "lat" | "lon">; approximate?: boolean }
   | { ok: false; reason: "denied" | "denied-forever" | "services-off" | "no-fix" | "no-address" | "unsupported" | "error"; detail?: string };
 
 export const canLocate = true;
@@ -19,6 +19,8 @@ export async function locateAddress(): Promise<LocateResult> {
     const perm = await Location.requestForegroundPermissionsAsync();
     if (perm.status !== "granted") return { ok: false, reason: perm.canAskAgain ? "denied" : "denied-forever" };
     if (!(await Location.hasServicesEnabledAsync())) return { ok: false, reason: "services-off" };
+    // Android 12+: "approximate" still counts as granted, but it can be off by a street or more.
+    const approximate = perm.android?.accuracy === "coarse";
     let pos = await withTimeout(Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.High }), 15000);
     if (!pos) pos = await Location.getLastKnownPositionAsync({ maxAge: 10 * 60_000, requiredAccuracy: 200 });
     if (!pos) return { ok: false, reason: "no-fix" };
@@ -26,7 +28,7 @@ export async function locateAddress(): Promise<LocateResult> {
     const found = await Location.reverseGeocodeAsync({ latitude, longitude });
     const a = found[0] ? addressFromGeocode(found[0]) : null;
     if (!a || (!a.street && !a.city)) return { ok: false, reason: "no-address" };
-    return { ok: true, address: { ...a, lat: Math.round(latitude * 1e5) / 1e5, lon: Math.round(longitude * 1e5) / 1e5 } };
+    return { ok: true, approximate, address: { ...a, lat: Math.round(latitude * 1e5) / 1e5, lon: Math.round(longitude * 1e5) / 1e5 } };
   } catch (e) {
     return { ok: false, reason: "error", detail: e instanceof Error ? e.message.slice(0, 80) : String(e) };
   }

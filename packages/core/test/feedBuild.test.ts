@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { bytesToText, compactItemsXml, compactItemsXmlAsync, compactPromosXml, compactPromosXmlAsync, onlineStores, parseFileName, parseStoresXml, stampToIso } from "../src/feedBuild.ts";
+import { bytesToText, bytesToTextAsync, compactItemsXml, compactItemsXmlAsync, compactPromosXml, compactPromosXmlAsync, onlineStores, parseFileName, parseStoresXml, stampToIso } from "../src/feedBuild.ts";
 
 const prices = `<?xml version="1.0" encoding="utf-8"?><Root><Items>
 <Item><ItemCode>7290000000001</ItemCode><ItemName>חלב  3%</ItemName><ManufacturerName>תנובה</ManufacturerName><Quantity>1</Quantity><UnitQty>ליטר</UnitQty><bIsWeighted>0</bIsWeighted><ItemPrice>7.10</ItemPrice><PriceUpdateDate>2026-12-09</PriceUpdateDate></Item>
@@ -147,4 +147,21 @@ test("the background versions give the same result and hand control back", async
   const map = new Map([["A", 21.9], ["B", 20]]);
   assert.deepEqual(await compactPromosXmlAsync(promos, map, "2026-12-13", pause, 1), compactPromosXml(promos, map, "2026-12-13"));
   assert.ok(pauses >= 3);
+});
+
+test("bytesToTextAsync: same text as bytesToText, UTF-8 characters never split, UTF-16 too", async () => {
+  const text = "חלב 3% תנובה ✓ 🍞 ".repeat(500);
+  const utf8 = new TextEncoder().encode(text);
+  const pause = async () => {};
+  assert.equal(await bytesToTextAsync(utf8, pause, 7), bytesToText(utf8));
+  assert.equal(await bytesToTextAsync(utf8, pause, 7), text);
+  const u16 = new Uint8Array(2 + text.length * 2);
+  u16[0] = 0xff;
+  u16[1] = 0xfe;
+  for (let i = 0; i < text.length; i++) {
+    const c = text.charCodeAt(i);
+    u16[2 + i * 2] = c & 255;
+    u16[3 + i * 2] = c >> 8;
+  }
+  assert.equal(await bytesToTextAsync(u16, pause, 9), text);
 });

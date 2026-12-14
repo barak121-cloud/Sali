@@ -69,7 +69,14 @@ export function guard(action: SiteAction): GuardDecision {
   } catch {
     /* host check above already parsed it */
   }
-  if (BLOCKED_PATH.test(path)) return { allowed: false, reason: "blocked-path" };
+  // Percent-encoded paths ("%63heckout") are checked decoded too; an undecodable path is refused.
+  let decoded = path;
+  try {
+    decoded = decodeURIComponent(path);
+  } catch {
+    return { allowed: false, reason: "bad-url" };
+  }
+  if (BLOCKED_PATH.test(path) || BLOCKED_PATH.test(decoded)) return { allowed: false, reason: "blocked-path" };
   const label = (action.label ?? "").toLowerCase().replace(/\s+/g, " ").trim();
   if (label && blockedLabel(label)) return { allowed: false, reason: "blocked-label" };
   if (action.kind === "type" && action.field === "other") return { allowed: false, reason: "unknown-field" };

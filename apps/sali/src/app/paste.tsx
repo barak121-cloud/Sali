@@ -29,7 +29,7 @@ type Phase = "input" | "working" | "chat" | "done";
 export default function PasteScreen() {
   const c = useColors();
   const insets = useSafeAreaInsets();
-  const { catalog, basket, addType, setQty, removeItem, restoreItem } = useApp();
+  const { catalog, basket, addType, setQty, removeItem, restoreItem, address } = useApp();
   const [text, setText] = useState("");
   const [phase, setPhase] = useState<Phase>("input");
   const [botNote, setBotNote] = useState<string | null>(null);
@@ -47,7 +47,7 @@ export default function PasteScreen() {
     const cands = candidatesFor(catalog, lines, basket);
     let res: Resolution[];
     try {
-      res = fromBot(cands, await resolveWithBot(botPayload(cands, basket)));
+      res = fromBot(cands, await resolveWithBot(botPayload(cands, basket, address)));
       setBotNote(null);
     } catch (e) {
       res = cands.map(localResolve);

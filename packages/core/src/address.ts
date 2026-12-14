@@ -92,3 +92,19 @@ export function editAddress(prev: DeliveryAddress, patch: Partial<DeliveryAddres
   }
   return next;
 }
+
+const escapeRe = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+
+/** Cut the saved address out of text that goes to the AI, if the user typed it there anyway
+ * (rule 5): the street with or without its number, then the house number next to it. */
+export function scrubAddressText(text: string, a: DeliveryAddress | null): string {
+  if (!a) return text;
+  let out = text;
+  const street = clean(a.street);
+  const number = clean(a.number);
+  if (street.length >= 2) {
+    const re = new RegExp(`(רחוב\\s+|רח'\\s*)?${escapeRe(street)}(\\s*,?\\s*${number ? escapeRe(number) : "\\d+[א-ת]?"})?`, "g");
+    out = out.replace(re, "[כתובת]");
+  }
+  return out.replace(/\[כתובת\](\s*,?\s*\[כתובת\])+/g, "[כתובת]");
+}

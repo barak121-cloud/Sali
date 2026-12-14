@@ -1,5 +1,6 @@
 // Paste a shopping list (BAS, "paste list"): split into lines, read quantities, and find the
 // product types each line could mean. The bot (or the local fallback) then picks or asks.
+import { scrubAddressText, type DeliveryAddress } from "./address.ts";
 import type { Catalog, CatalogType } from "./catalog.ts";
 import type { BasketItem } from "./models.ts";
 import { normalize } from "./search.ts";
@@ -115,11 +116,11 @@ export function scrubLine(text: string): string {
     .trim();
 }
 
-export function botPayload(cands: LineCandidates[], basket: BasketItem[]) {
+export function botPayload(cands: LineCandidates[], basket: BasketItem[], address: DeliveryAddress | null = null) {
   return {
     lines: cands.map((c) => ({
       i: c.line.i,
-      text: scrubLine(c.line.raw),
+      text: scrubAddressText(scrubLine(c.line.raw), address),
       qty: c.line.qty,
       candidates: c.types.map((t, k) => ({ id: `c${k}`, type: t.label, products: t.products.length, examples: t.products.slice(0, 3).map((p) => p.name) })),
       alreadyInBasket: c.existing ? c.existing.name : null,

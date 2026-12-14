@@ -75,6 +75,7 @@ export default function AddressScreen() {
     }
     // Keep entrance, floor and apartment the user already typed.
     setDraft((d) => ({ ...d, ...r.address, source: "gps", confirmedAt: undefined }));
+    if (r.approximate) setError("הטלפון נתן מיקום משוער בלבד, אז הרחוב והמספר עלולים להיות לא נכונים. בדקו אותם, או אפשרו מיקום מדויק בהגדרות הטלפון.");
     setAskConfirm(false);
     setCheckedIn(null);
   }

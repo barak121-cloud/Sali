@@ -9,7 +9,7 @@ import {
   config,
   defaultChainTerms,
   israelDay,
-  parseStoreFeed,
+  parseFeedText,
   quoteBasket,
   basketFromCart,
   readJson,
@@ -71,6 +71,8 @@ interface AppState {
   collectResults: CollectResult[];
   uploadCode: string;
   setUploadCode: (code: string) => void;
+  /** The cart-fill screen is open: the automatic price collection waits. */
+  setFillActive: (active: boolean) => void;
   /** Delivery address, on this phone only (null = not set). */
   address: DeliveryAddress | null;
   setAddress: (a: DeliveryAddress | null) => void;
@@ -116,14 +118,18 @@ export function AppStateProvider({ children }: { children: React.ReactNode }) {
       for (const s of index.stores) {
         if (!s.updatedAt) continue;
         const cachedStore = cachedIndex?.stores.find((c) => c.chainId === s.chainId);
-        let raw = force || cachedStore?.updatedAt !== s.updatedAt ? null : await kv.get(KEYS.feed(s.chainId));
-        if (!raw) {
+        const cachedRaw = force || cachedStore?.updatedAt !== s.updatedAt ? null : await kv.get(KEYS.feed(s.chainId));
+        let feed = cachedRaw ? parseFeedText(cachedRaw) : null;
+        if (!feed) {
           const r = await fetch(`${FEED_BASE_URL}/${s.chainId}.json`);
           if (!r.ok) continue;
-          raw = await r.text();
+          const raw = await r.text();
+          // Saved only after it parses as a feed, so a bad download can never block the next start.
+          feed = parseFeedText(raw);
+          if (!feed) continue;
           await kv.set(KEYS.feed(s.chainId), raw);
         }
-        next.push(parseStoreFeed(JSON.parse(raw)));
+        next.push(feed);
       }
       // Chains collected by the Android phone in Israel, shared through the proxy.
       try {
@@ -137,13 +143,16 @@ export function AppStateProvider({ children }: { children: React.ReactNode }) {
             let raw: string | null = null;
             if (mine?.updatedAt && s.updatedAt && mine.updatedAt >= s.updatedAt) raw = await kv.get(KEYS.feed(s.chainId));
             else if (!force && cachedStore?.updatedAt === s.updatedAt) raw = await kv.get(KEYS.feed(s.chainId));
-            if (!raw) {
+            let feed = raw ? parseFeedText(raw) : null;
+            if (!feed) {
               const r = await fetch(`${PROXY_BASE}/v1/feed/${s.chainId}.json`);
               if (!r.ok) continue;
               raw = await r.text();
+              feed = parseFeedText(raw);
+              if (!feed || feed.chainId !== s.chainId) continue;
               await kv.set(KEYS.feed(s.chainId), raw);
             }
-            next.push(parseStoreFeed(JSON.parse(raw)));
+            next.push(feed);
             index.stores.push(mine && mine.updatedAt && s.updatedAt && mine.updatedAt > s.updatedAt ? mine : s);
           }
         }
@@ -154,8 +163,9 @@ export function AppStateProvider({ children }: { children: React.ReactNode }) {
       for (const l of localOnly) {
         if (index.stores.some((s) => s.chainId === l.chainId)) continue;
         const raw = await kv.get(KEYS.feed(l.chainId));
-        if (raw) {
-          next.push(parseStoreFeed(JSON.parse(raw)));
+        const feed = raw ? parseFeedText(raw) : null;
+        if (feed) {
+          next.push(feed);
           index.stores.push(l);
         }
       }
@@ -175,6 +185,7 @@ export function AppStateProvider({ children }: { children: React.ReactNode }) {
   // Load what is on the phone first (BAS-1: the basket opens without network), then refresh.
   useEffect(() => {
     (async () => {
+      try {
       void requestPersistence();
       const [b, s, idx, addr] = await Promise.all([
         readJson<BasketItem[]>(kv, KEYS.basket, []),
@@ -188,13 +199,20 @@ export function AppStateProvider({ children }: { children: React.ReactNode }) {
       setFeedIndex(idx);
       const cached: StoreFeed[] = [];
       for (const st of idx?.stores ?? []) {
-        const raw = await kv.get(KEYS.feed(st.chainId));
-        if (raw) cached.push(parseStoreFeed(JSON.parse(raw)));
+        // A saved feed that no longer parses is dropped (and downloaded again), never fatal.
+        const raw = await kv.get(KEYS.feed(st.chainId)).catch(() => null);
+        const feed = raw ? parseFeedText(raw) : null;
+        if (feed) cached.push(feed);
+        else if (raw) void kv.remove(KEYS.feed(st.chainId));
       }
       setFeeds(cached);
       setReady(true);
       const checkedAt = Number((await kv.get("feed.checkedAt")) ?? 0);
       if (!cached.length || Date.now() - checkedAt > REFRESH_AFTER_MS) void refreshFeeds();
+      } finally {
+        // The basket always opens, even if something stored on the phone could not be read (BAS-1).
+        setReady(true);
+      }
     })();
   }, [refreshFeeds]);
 
@@ -272,9 +290,16 @@ export function AppStateProvider({ children }: { children: React.ReactNode }) {
     void setConnectionCode(code);
   }, []);
 
+  const fillActive = useRef(false);
+  const setFillActive = useCallback((active: boolean) => {
+    fillActive.current = active;
+  }, []);
+
   const collectNow = useCallback(async (opts?: { auto?: boolean }) => {
     if (collectingRef.current) return;
     collectingRef.current = true;
+    // Written before starting: a run that is killed or fails is not retried on every opening.
+    await kv.set("collect.attemptAt", String(Date.now()));
     setCollecting(true);
     setCollectingAuto(!!opts?.auto);
     setCollectLog([]);
@@ -318,11 +343,17 @@ export function AppStateProvider({ children }: { children: React.ReactNode }) {
     if (!ready || !collectorAvailable || Platform.OS !== "android") return;
     let timer: ReturnType<typeof setTimeout> | undefined;
     const check = async () => {
+      if (fillActive.current || collectingRef.current) return;
       const last = Number((await kv.get("collect.lastAt")) ?? 0);
       if (Date.now() - last < config.autoCollectHours * 3600_000) return;
+      // After an attempt that did not finish well, wait an hour before the next automatic one.
+      const attempt = Number((await kv.get("collect.attemptAt")) ?? 0);
+      if (attempt > last && Date.now() - attempt < 3600_000) return;
       clearTimeout(timer);
       // A short wait lets the basket screen draw first.
-      timer = setTimeout(() => void collectNow({ auto: true }), 2500);
+      timer = setTimeout(() => {
+        if (!fillActive.current) void collectNow({ auto: true });
+      }, 2500);
     };
     void check();
     const sub = RNAppState.addEventListener("change", (st) => {
@@ -434,7 +465,7 @@ export function AppStateProvider({ children }: { children: React.ReactNode }) {
   const value: AppState = {
     ready, basket, settings, feeds, feedIndex, feedStatus, feedError, getSearchIndex, quote,
     addFromHit, catalog, addProduct, addType, setItemQty: setQty, setQty, removeItem, restoreItem, replaceBasket, saveCartAsBasket, setTerms, setClub, setDeliveryOffset, deliveryDay, refreshFeeds,
-    collectNow, collecting, collectingAuto, collectLog, collectResults, uploadCode, setUploadCode, address, setAddress,
+    collectNow, collecting, collectingAuto, collectLog, collectResults, uploadCode, setUploadCode, address, setAddress, setFillActive,
   };
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
 }

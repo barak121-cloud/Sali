@@ -2,12 +2,12 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 // Android cart fill (CRT): the chain's own site in a WebView with the user's own login.
 // Adds every basket item with its quantity, offers an approved substitute for a missing
 // item, reads the cart total and compares it with the quote, then stops before payment.
-import React, { useMemo, useRef, useState } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
 import { Pressable, ScrollView, TextInput, View } from "react-native";
 import { WebView as RNWebView, type WebViewMessageEvent } from "react-native-webview";
 import * as Clipboard from "expo-clipboard";
 import { Check, CircleAlert, CircleX, Loader } from "lucide-react-native";
-import { chainNames, config, formatILS, guard, isSharedBarcode, type BasketItem } from "@sali/core";
+import { chainHosts, chainNames, config, formatILS, guard, isSharedBarcode, type BasketItem } from "@sali/core";
 import { forgetSubstitute, loadMemory, rememberSubstitute } from "@/bot/memory";
 import { adapterFor, fillStartUrl, preloadFor } from "@sali/site-scripts";
 import { useApp } from "@/state/AppState";
@@ -16,7 +16,7 @@ import { space, useColors } from "@/theme";
 import { pageGuardScript } from "./pageScripts";
 
 const WebView = RNWebView as unknown as React.ComponentType<any>;
-type Handle = { injectJavaScript: (js: string) => void };
+type Handle = { injectJavaScript: (js: string) => void; stopLoading: () => void };
 type ItemStatus = "pending" | "added" | "already" | "missing" | "out" | "error" | "substituted";
 interface Candidate { productCode: string; name: string; price: number | null; sellingMethod?: string; raw?: unknown }
 type Phase = "loading" | "login" | "ready" | "filling" | "confirm-replace" | "review" | "checking" | "done" | "stopped";
@@ -24,7 +24,14 @@ type Phase = "loading" | "login" | "ready" | "filling" | "confirm-replace" | "re
 export default function CartFill({ chainId, splitPart = false, saveOnly = false }: { chainId: string; splitPart?: boolean; saveOnly?: boolean }) {
   const c = useColors();
   const insets = useSafeAreaInsets();
-  const { basket, quote, setQty: setBasketQty, saveCartAsBasket, replaceBasket } = useApp();
+  const { basket, quote, setQty: setBasketQty, saveCartAsBasket, replaceBasket, setFillActive } = useApp();
+  // The automatic price collection waits while a store site is open here (it would slow the page).
+  useEffect(() => {
+    setFillActive(true);
+    return () => setFillActive(false);
+  }, [setFillActive]);
+  // Remounting the WebView (new key) brings it back to the start page after a refused load.
+  const [webKey, setWebKey] = useState(0);
   const [saved, setSaved] = useState<{ text: string; previous: BasketItem[] } | null>(null);
   const web = useRef<Handle>(null);
   const seq = useRef(1);
@@ -79,12 +86,30 @@ export default function CartFill({ chainId, splitPart = false, saveOnly = false 
   const nonce = useRef(`${Math.random().toString(36).slice(2)}${Date.now().toString(36)}${Math.random().toString(36).slice(2)}`).current;
   const nonceJs = `window.__saliNonce=${JSON.stringify(nonce)};`;
 
+  const hostsJson = JSON.stringify(chainHosts[chainId] ?? []);
+  /** Runs `js` only when the main page is on this chain's own host (rule 8). */
+  const onChainHost = (js: string) => `if (${hostsJson}.indexOf(location.hostname) >= 0) {\n${js}\n}\ntrue;`;
+
   function send(op: string, args: object = {}): Promise<any> {
     const id = seq.current++;
+    // A fill may take minutes; any other step gets a minute. A page that reloads in the middle
+    // answers every open step with an error (see onLoadStart), so nothing waits forever.
+    const ms = op === "fill" ? 15 * 60_000 : 60_000;
     return new Promise((resolve) => {
-      pending.current.set(id, resolve);
+      const timer = setTimeout(() => {
+        if (pending.current.delete(id)) resolve({ type: "error", id, error: "timeout" });
+      }, ms);
+      pending.current.set(id, (m) => {
+        clearTimeout(timer);
+        resolve(m);
+      });
       web.current?.injectJavaScript(`window.__sali && window.__sali.cmd(${JSON.stringify({ id, op, args })}); true;`);
     });
+  }
+
+  function failPending(error: string) {
+    for (const [id, r] of pending.current) r({ type: "error", id, error });
+    pending.current.clear();
   }
 
   const onMessage = async (e: WebViewMessageEvent) => {
@@ -105,7 +130,7 @@ export default function CartFill({ chainId, splitPart = false, saveOnly = false 
       const r = await send("loginState");
       const loggedIn = r?.result?.loggedIn === true;
       add(`אתר נטען (${m.version}) · מחובר: ${loggedIn ? "כן" : r?.result?.loggedIn === false ? "לא" : "לא ברור"}${r?.error ? ` · ${r.error}` : ""}`);
-      if (phase === "loading" || phase === "login") setPhase(loggedIn ? "ready" : "login");
+      setPhase((p) => (p === "loading" || p === "login" ? (loggedIn ? "ready" : "login") : p));
       return;
     }
     if (m.type === "item") {
@@ -537,21 +562,40 @@ export default function CartFill({ chainId, splitPart = false, saveOnly = false 
       </ScrollView>
       <View style={{ flex: 1, borderTopWidth: 1, borderColor: c.separator, paddingBottom: insets.bottom }}>
         <WebView
+          key={webKey}
           ref={web}
           source={{ uri: fillStartUrl[chainId] }}
-          originWhitelist={["https://*"]}
+          // Every URL goes through onShouldStartLoadWithRequest below; nothing opens outside the app.
+          originWhitelist={["*"]}
+          geolocationEnabled={false}
+          mediaCapturePermissionGrantType="deny"
           javaScriptEnabled
           domStorageEnabled
           sharedCookiesEnabled
           thirdPartyCookiesEnabled={false}
           setSupportMultipleWindows={false}
-          injectedJavaScriptBeforeContentLoaded={nonceJs + pageGuardScript() + "\n" + preloadFor(chainId)}
+          injectedJavaScriptBeforeContentLoaded={onChainHost(nonceJs) + pageGuardScript() + "\n" + preloadFor(chainId)}
           onMessage={onMessage}
-          onLoadEnd={() => {
+          onLoadStart={(e: { nativeEvent: { url: string } }) => {
+            failPending("page-reloaded");
+            const g = guard({ chainId, kind: "navigate", url: e.nativeEvent.url });
+            if (!g.allowed) {
+              // The navigation check can be skipped by Android (form posts, a busy app): stop here.
+              web.current?.stopLoading();
+              add(`עמוד נחסם (${g.reason}), חוזרים לאתר הרשת`);
+              setWebKey((k) => k + 1);
+            }
+          }}
+          onLoadEnd={(e: { nativeEvent: { url: string } }) => {
+            if (!guard({ chainId, kind: "navigate", url: e.nativeEvent.url }).allowed) return;
             const js = adapterFor(chainId);
-            if (js) web.current?.injectJavaScript(nonceJs + js);
+            // The page guard again (idempotent): the before-content copy is not always in the new page.
+            if (js) web.current?.injectJavaScript(onChainHost(nonceJs + pageGuardScript() + "\n" + js));
           }}
           onShouldStartLoadWithRequest={(req: { url: string; isTopFrame?: boolean }) => {
+            // Empty frames (about:blank) may load inside the page; nothing else that is not http(s),
+            // and no other app is ever opened from here (market://, whatsapp://, sali://…).
+            if (/^about:(blank|srcdoc)$/.test(req.url)) return req.isTopFrame === false;
             if (!req.url.startsWith("http")) return false;
             const g = guard({ chainId, kind: "navigate", url: req.url });
             if (!g.allowed && req.isTopFrame !== false) add(`ניווט נחסם (${g.reason})`);

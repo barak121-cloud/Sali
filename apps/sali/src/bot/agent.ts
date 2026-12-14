@@ -15,7 +15,7 @@ export interface ApiMessage {
 
 export type ToolRunner = (name: string, input: any) => Promise<{ result: unknown; error?: boolean }>;
 
-async function call(messages: ApiMessage[], context: unknown): Promise<{ content: Block[]; stop_reason: string }> {
+async function call(messages: ApiMessage[], context: unknown, turn: string): Promise<{ content: Block[]; stop_reason: string }> {
   const code = await connectionCode();
   if (!code) throw new BotUnavailable("no-code");
   const ctl = new AbortController();
@@ -24,7 +24,8 @@ async function call(messages: ApiMessage[], context: unknown): Promise<{ content
     const r = await fetch(`${PROXY}/v1/messages`, {
       method: "POST",
       signal: ctl.signal,
-      headers: { "content-type": "application/json", "x-sali-device": code },
+      // x-sali-turn: one id per user message, so the proxy counts messages, not calls (rule 4).
+      headers: { "content-type": "application/json", "x-sali-device": code, "x-sali-turn": turn },
       body: JSON.stringify({
         model: BOT_MODEL,
         max_tokens: 1500,
@@ -53,8 +54,9 @@ async function call(messages: ApiMessage[], context: unknown): Promise<{ content
  */
 export async function runTurn(history: ApiMessage[], userText: string, contextFor: () => unknown, run: ToolRunner): Promise<string> {
   const messages: ApiMessage[] = [...history, { role: "user", content: userText }];
+  const turn = `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 8)}`;
   for (let round = 0; round < MAX_ROUNDS; round++) {
-    const res = await call(messages, contextFor());
+    const res = await call(messages, contextFor(), turn);
     messages.push({ role: "assistant", content: res.content });
     const uses = res.content.filter((b): b is Extract<Block, { type: "tool_use" }> => b.type === "tool_use");
     if (!uses.length || res.stop_reason !== "tool_use") {
@@ -68,7 +70,7 @@ export async function runTurn(history: ApiMessage[], userText: string, contextFo
       } catch (e) {
         out = { result: String((e as Error).message ?? e), error: true };
       }
-      results.push({ type: "tool_result", tool_use_id: u.id, content: JSON.stringify(out.result).slice(0, 6000), is_error: out.error });
+      results.push({ type: "tool_result", tool_use_id: u.id, content: JSON.stringify(out.result).slice(0, 3500), is_error: out.error });
     }
     messages.push({ role: "user", content: results });
   }

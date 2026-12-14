@@ -12,6 +12,9 @@ on:
       - "packages/core/src/**"
       - "packages/site-scripts/**"
 
+permissions:
+  contents: read
+
 concurrency:
   group: app-update
   cancel-in-progress: true

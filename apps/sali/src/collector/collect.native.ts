@@ -1,10 +1,10 @@
 // Android only: downloads the transparency files of chains that block requests from outside
 // Israel, builds the compact feed on the phone, and (with the connection code) uploads it
 // so the iPhone gets the same prices. Public price data only; nothing personal is sent.
-import { gunzipSync, gzipSync, strToU8 } from "fflate";
+import { Gunzip, gzipSync, strToU8 } from "fflate";
 import {
   PAYMENT_HOSTS,
-  bytesToText,
+  bytesToTextAsync,
   chainHosts,
   compactItemsXmlAsync,
   compactPromosXmlAsync,
@@ -42,6 +42,9 @@ async function text(url: string): Promise<string> {
   return r.text();
 }
 
+/** The portals that publish the files (never cart-fill sites, even if a chain gets both). */
+const PORTAL_HOSTS = ["laibcatalog.co.il", "prices.carrefour.co.il", "shop.hazi-hinam.co.il"];
+
 /** File links come from the portals' own pages. Only https, and never a shopping or payment
  * site: the phone's network stack shares cookies with the cart-fill browser, so a link to a
  * store site would carry the user's login. */
@@ -56,10 +59,40 @@ export function safeFileUrl(url: string): boolean {
   const host = u.hostname.toLowerCase();
   if (/^[\d.]+$/.test(host) || host === "localhost" || host.includes(":")) return false;
   if (PAYMENT_HOSTS.test(host)) return false;
+  if (PORTAL_HOSTS.includes(host)) return true;
   return !Object.values(chainHosts).some((hosts) => hosts.some((h) => host === h || host.endsWith(`.${h}`)));
 }
 
 const MAX_DOWNLOAD = 60_000_000;
+const MAX_UNPACKED = 200_000_000;
+
+/** Unpack in 64 KB steps with a pause between them, so a large file never freezes the screen. */
+async function gunzipYield(u8: Uint8Array): Promise<Uint8Array> {
+  const parts: Uint8Array[] = [];
+  let total = 0;
+  const g = new Gunzip((chunk) => {
+    total += chunk.length;
+    if (total > MAX_UNPACKED) throw new Error("file too large unpacked");
+    parts.push(chunk);
+  });
+  const STEP = 65536;
+  for (let i = 0; i < u8.length; i += STEP) {
+    g.push(u8.subarray(i, i + STEP), i + STEP >= u8.length);
+    await yieldToUi();
+  }
+  const out = new Uint8Array(total);
+  let at = 0;
+  for (const p of parts) {
+    out.set(p, at);
+    at += p.length;
+  }
+  return out;
+}
+
+/** Download, unpack and decode one transparency file without blocking the screen. */
+async function fileText(url: string): Promise<string> {
+  return bytesToTextAsync(await bytes(url), yieldToUi);
+}
 const safeName = (n: string) => /^[\w.\-]{3,120}$/.test(n);
 
 async function bytes(url: string): Promise<Uint8Array> {
@@ -68,7 +101,7 @@ async function bytes(url: string): Promise<Uint8Array> {
   if (!r.ok) throw new Error(`download ${r.status}`);
   if (Number(r.headers.get("content-length") || 0) > MAX_DOWNLOAD) throw new Error("file too large");
   const u8 = new Uint8Array(await r.arrayBuffer());
-  return u8[0] === 0x1f && u8[1] === 0x8b ? gunzipSync(u8) : u8;
+  return u8[0] === 0x1f && u8[1] === 0x8b ? gunzipYield(u8) : u8;
 }
 
 // --- portals (endpoints as in il-supermarket-scraper) ---------------------------------------
@@ -158,7 +191,7 @@ export async function collectChain(chainId: string, log: (s: string) => void): P
     log(`${def.name}: ${files.length} קבצים ברשימה`);
     const storesFile = latest(files, "storesfull") ?? latest(files, "stores");
     if (!storesFile) throw new Error("no stores file");
-    const stores = parseStoresXml(bytesToText(await bytes(storesFile.url)));
+    const stores = parseStoresXml(await fileText(storesFile.url));
     const online = onlineStores(stores);
     result.candidates = online.slice(0, 5).map((s) => `${s.storeid} ${s.storename ?? ""}`.trim());
     const pick = online.find((s) => latest(files, "pricefull", s.storeid)) ?? online[0];
@@ -167,14 +200,14 @@ export async function collectChain(chainId: string, log: (s: string) => void): P
     result.storeName = pick.storename;
     const priceFile = latest(files, "pricefull", pick.storeid);
     if (!priceFile) throw new Error(`no PriceFull for store ${pick.storeid}`);
-    const items = await compactItemsXmlAsync(bytesToText(await bytes(priceFile.url)), yieldToUi);
+    const items = await compactItemsXmlAsync(await fileText(priceFile.url), yieldToUi);
     if (!items.length) throw new Error("PriceFull had no items");
     const prices = new Map(items.map((i) => [i[0], i[2]] as [string, number]));
     let promos: RawPromo[] = [];
     const promoFile = latest(files, "promofull", pick.storeid);
     if (promoFile) {
       try {
-        promos = await compactPromosXmlAsync(bytesToText(await bytes(promoFile.url)), prices, israelDay(0), yieldToUi);
+        promos = await compactPromosXmlAsync(await fileText(promoFile.url), prices, israelDay(0), yieldToUi);
       } catch (e) {
         log(`${def.name}: מבצעים לא נקראו (${e instanceof Error ? e.message : e})`);
       }

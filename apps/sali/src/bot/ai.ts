@@ -17,7 +17,7 @@ export async function resolveWithBot(payload: unknown): Promise<unknown> {
   if (!code) throw new BotUnavailable("no-code");
   const r = await fetch(`${PROXY}/v1/messages`, {
     method: "POST",
-    headers: { "content-type": "application/json", "x-sali-device": code },
+    headers: { "content-type": "application/json", "x-sali-device": code, "x-sali-turn": `list-${Date.now().toString(36)}` },
     body: JSON.stringify({
       model: "claude-haiku-5-5",
       max_tokens: 2000,
@@ -29,6 +29,7 @@ export async function resolveWithBot(payload: unknown): Promise<unknown> {
   });
   if (r.status === 401) throw new BotUnavailable("bad-code");
   if (r.status === 503) throw new BotUnavailable("no-key");
+  if (r.status === 429) throw new BotUnavailable("cap");
   if (!r.ok) throw new BotUnavailable(`status-${r.status}`);
   const j = await r.json();
   const block = (j.content ?? []).find((b: { type: string }) => b.type === "tool_use");

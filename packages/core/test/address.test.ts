@@ -1,6 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { addressFromGeocode, addressProblem, editAddress, formatAddress, navLinks, type DeliveryAddress } from "../src/address.ts";
+import { addressFromGeocode, addressProblem, editAddress, formatAddress, navLinks, scrubAddressText, type DeliveryAddress } from "../src/address.ts";
+import { isRawFeed, parseFeedText } from "../src/feed.ts";
 import { botContext } from "../src/bot.ts";
 
 const home: DeliveryAddress = { city: "לוד", street: "הרצל", number: "5", floor: "2", apartment: "7", source: "gps", lat: 31.95, lon: 34.89 };
@@ -40,4 +41,20 @@ test("editing the street drops the GPS point; editing the floor keeps it", () =>
 test("the bot context never holds the address", () => {
   const ctx = JSON.stringify(botContext({ basket: [], quote: null, memory: { notes: [], approvedSubs: {} }, deliveryDay: "2026-12-15" }));
   assert.ok(!ctx.includes("הרצל") && !ctx.includes("לוד"));
+});
+
+test("the saved address is cut from text that goes to the AI", () => {
+  assert.equal(scrubAddressText("תביא לרחוב הרצל 5 בבקשה", home), "תביא ל[כתובת] בבקשה");
+  assert.equal(scrubAddressText("הכתובת: הרצל, 5, לוד", home), "הכתובת: [כתובת], לוד");
+  assert.equal(scrubAddressText("2 חלב", home), "2 חלב");
+  assert.equal(scrubAddressText("הרצל 5", null), "הרצל 5");
+});
+
+test("a downloaded feed is checked before it is saved", () => {
+  const good = { v: 1, chainId: "victory", storeId: "097", updatedAt: "x", items: [["7290000000001", "חלב", 7.1, 1, "ליטר", "", 0]], promos: [] };
+  assert.ok(isRawFeed(good));
+  assert.ok(parseFeedText(JSON.stringify(good)));
+  assert.equal(parseFeedText('{"error":"nope"}'), null);
+  assert.equal(parseFeedText("not json"), null);
+  assert.equal(parseFeedText(JSON.stringify({ ...good, items: [[1, 2, "3"]] })), null);
 });
