@@ -1,0 +1,205 @@
+[
+  {
+    "chain": "RAMI_LEVY",
+    "name": "רמי לוי",
+    "stores_ok": true,
+    "stores_error": null,
+    "stores_seconds": 10.9,
+    "store_count": 99,
+    "online": [
+      {
+        "storeid": "039",
+        "storename": "מרלוג אינטרנט",
+        "city": "6100",
+        "storetype": "2",
+        "subchainname": ""
+      }
+    ],
+    "in_city": [
+      {
+        "storeid": "042",
+        "storename": "לוד",
+        "city": "7000",
+        "storetype": "1",
+        "subchainname": ""
+      }
+    ],
+    "price_store": "039 · מרלוג אינטרנט",
+    "price_ok": true,
+    "price_error": null,
+    "price_seconds": 14.3,
+    "price_bytes": 12616863,
+    "item_count": 15458,
+    "sample": [
+      {
+        "itemcode": "6",
+        "itemname": "פריט חדש בדיקה יוני",
+        "itemprice": "30.6"
+      },
+      {
+        "itemcode": "100",
+        "itemname": "עגבניה",
+        "itemprice": "7.9"
+      },
+      {
+        "itemcode": "101",
+        "itemname": "מלפפון",
+        "itemprice": "6.9"
+      },
+      {
+        "itemcode": "102",
+        "itemname": "גזר ארוז",
+        "itemprice": "2.9"
+      },
+      {
+        "itemcode": "103",
+        "itemname": "פלפל ירוק כהה",
+        "itemprice": "8"
+      }
+    ]
+  },
+  {
+    "chain": "SHUFERSAL",
+    "name": "שופרסל",
+    "stores_ok": true,
+    "stores_error": null,
+    "stores_seconds": 1.3,
+    "store_count": 416,
+    "online": [
+      {
+        "storeid": "413",
+        "storename": "שופרסל ONLINE",
+        "city": "7900",
+        "storetype": "2",
+        "subchainname": ""
+      }
+    ],
+    "in_city": [
+      {
+        "storeid": "203",
+        "storename": "יוניברס רמלה לוד- הצופית",
+        "city": "8500",
+        "storetype": "1",
+        "subchainname": ""
+      }
+    ],
+    "price_store": "413 · שופרסל ONLINE",
+    "price_ok": true,
+    "price_error": null,
+    "price_seconds": 1.8,
+    "price_bytes": 13303957,
+    "item_count": 15592,
+    "sample": [
+      {
+        "itemcode": "10181040009",
+        "itemname": "חמאת קקאו יחידה",
+        "itemprice": "46.50"
+      },
+      {
+        "itemcode": "10181040313",
+        "itemname": "תחליב עיסוי לסימני מתיחה",
+        "itemprice": "56.50"
+      },
+      {
+        "itemcode": "10181040764",
+        "itemname": "חמאה לעיסוי הבטן לסימני",
+        "itemprice": "61.50"
+      },
+      {
+        "itemcode": "10181041587",
+        "itemname": "שמן טיפוח לגוף ולפנים יח",
+        "itemprice": "61.50"
+      },
+      {
+        "itemcode": "10181140648",
+        "itemname": "קרם חמאת קקאו למיצוק העו",
+        "itemprice": "56.50"
+      }
+    ]
+  },
+  {
+    "chain": "VICTORY_NEW_SOURCE",
+    "name": "ויקטורי",
+    "stores_ok": false,
+    "stores_error": "RuntimeError: API request failed: HTTPSConnectionPool(host='laibcatalog.co.il', port=443): Max retries exceeded with url: /webapi/api/getbranches?edi=7290696200003 (Caused by ConnectTimeoutError(<HTTPSConnection(host='laibcatalog.co.il', port=443) at 0x74f3387c11f0>, 'Connection to laibcatalog.co.il timed out. (connect timeout=30)')); API request failed: HTTPSConnectionPool(host='laibcatalog.co.il', port=443): Max retries exceeded with url: /webapi/api/getbranches?edi=7290058103393 (Caused by Co",
+    "stores_seconds": 60.7,
+    "store_count": 0,
+    "online": [],
+    "in_city": [],
+    "price_store": null,
+    "price_ok": false,
+    "price_error": null,
+    "price_seconds": null,
+    "price_bytes": 0,
+    "item_count": 0,
+    "sample": []
+  },
+  {
+    "chain": "HAZI_HINAM",
+    "name": "חצי חינם",
+    "stores_ok": false,
+    "stores_error": "RuntimeError: got an execption:; Error scraping: Response for https://shop.hazi-hinam.co.il/Prices?d=2026-12-15&t=3&f=null, returned with status 403",
+    "stores_seconds": 14.2,
+    "store_count": 0,
+    "online": [],
+    "in_city": [],
+    "price_store": null,
+    "price_ok": false,
+    "price_error": null,
+    "price_seconds": null,
+    "price_bytes": 0,
+    "item_count": 0,
+    "sample": []
+  },
+  {
+    "chain": "YAYNO_BITAN_AND_CARREFOUR",
+    "name": "קרפור (יינות ביתן)",
+    "stores_ok": false,
+    "stores_error": "RuntimeError: got an execption:; Error scraping: HTTPSConnectionPool(host='prices.carrefour.co.il', port=443): Max retries exceeded with url: / (Caused by ConnectTimeoutError(<HTTPSConnection(host='prices.carrefour.co.il', port=443) at 0x74f3387c2210>, 'Connection to prices.carrefour.co.il timed out. (connect timeout=90)'))",
+    "stores_seconds": 314.2,
+    "store_count": 0,
+    "online": [],
+    "in_city": [],
+    "price_store": null,
+    "price_ok": false,
+    "price_error": null,
+    "price_seconds": null,
+    "price_bytes": 0,
+    "item_count": 0,
+    "sample": []
+  },
+  {
+    "chain": "MESHMAT_YOSEF_1",
+    "name": "משנת יוסף 1",
+    "stores_ok": false,
+    "stores_error": "RuntimeError: no file downloaded (blocked, empty listing, or none published today)",
+    "stores_seconds": 0.2,
+    "store_count": 0,
+    "online": [],
+    "in_city": [],
+    "price_store": null,
+    "price_ok": false,
+    "price_error": null,
+    "price_seconds": null,
+    "price_bytes": 0,
+    "item_count": 0,
+    "sample": []
+  },
+  {
+    "chain": "MESHMAT_YOSEF_2",
+    "name": "משנת יוסף 2",
+    "stores_ok": false,
+    "stores_error": "RuntimeError: no file downloaded (blocked, empty listing, or none published today)",
+    "stores_seconds": 2.5,
+    "store_count": 0,
+    "online": [],
+    "in_city": [],
+    "price_store": null,
+    "price_ok": false,
+    "price_error": null,
+    "price_seconds": null,
+    "price_bytes": 0,
+    "item_count": 0,
+    "sample": []
+  }
+]
