@@ -188,3 +188,5 @@ export default function ResultsScreen() {
     </View>
   );
 }
+
+export { ErrorBoundary } from "@/components/ScreenError";

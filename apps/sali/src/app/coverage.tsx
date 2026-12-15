@@ -64,3 +64,5 @@ export default function CoverageScreen() {
     </ScrollView>
   );
 }
+
+export { ErrorBoundary } from "@/components/ScreenError";

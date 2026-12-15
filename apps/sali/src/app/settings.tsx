@@ -253,3 +253,5 @@ export default function SettingsScreen() {
     </ScrollView>
   );
 }
+
+export { ErrorBoundary } from "@/components/ScreenError";

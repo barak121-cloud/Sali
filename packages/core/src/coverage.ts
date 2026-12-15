@@ -30,7 +30,17 @@ export const coverageHelp: Record<string, { url: string; how: string }> = {
   "hazi-hinam": { url: "https://shop.hazi-hinam.co.il/", how: "באתר: \"מדיניות משלוחים\" – רשימת יישובים." },
 };
 
-export const addressKey = (a: DeliveryAddress | null): string => (a ? formatAddress(a) : "");
+/** A short hash of the address (FNV-1a), so the saved answers never hold the address itself. */
+export const addressKey = (a: DeliveryAddress | null): string => {
+  if (!a) return "";
+  const t = formatAddress(a);
+  let h = 0x811c9dc5;
+  for (let i = 0; i < t.length; i++) {
+    h ^= t.charCodeAt(i);
+    h = Math.imul(h, 0x01000193) >>> 0;
+  }
+  return h.toString(36);
+};
 
 /** The coverage of one chain for this address; old or other-address answers count as unknown. */
 export function coverageOf(state: CoverageState | null, chainId: string, a: DeliveryAddress | null, now = Date.now()): ChainCoverage {

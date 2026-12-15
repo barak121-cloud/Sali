@@ -4,9 +4,9 @@ name: price-feed
 # after the repository rename: no scheduled run had fired),
 # and force-pushes it to the orphan branch `feed`. Cloudflare Workers Builds
 # deploys that branch as the static Worker `sali-feed` (https://sali-feed.barak121.workers.dev).
+# Started every 2 hours by the Cloudflare cron of the ai-proxy Worker (GitHub's own schedule
+# never fired for this repository; with both, every slot would run twice).
 on:
-  schedule:
-    - cron: "23 4-20/2 * * *"
   workflow_dispatch:
   push:
     branches: [main]

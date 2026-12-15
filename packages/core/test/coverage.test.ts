@@ -23,3 +23,9 @@ test("a new address starts from scratch; unknown removes an answer", () => {
   const moved = setCoverage(s, { ...home, city: "רמלה" }, "shufersal", "yes", "user", 4);
   assert.deepEqual(Object.keys(moved.chains), ["shufersal"]);
 });
+
+test("the saved answers hold a hash, never the address", () => {
+  const s = setCoverage(null, home, "victory", "yes", "user", 1);
+  const json = JSON.stringify(s);
+  assert.ok(!json.includes("הרצל") && !json.includes("לוד"));
+});

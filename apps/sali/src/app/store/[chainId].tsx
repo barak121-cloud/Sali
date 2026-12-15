@@ -76,3 +76,5 @@ export default function StoreBreakdown() {
     </View>
   );
 }
+
+export { ErrorBoundary } from "@/components/ScreenError";

@@ -7,6 +7,7 @@
 | `ANTHROPIC_API_KEY` | ב-Cloudflare, כסוד של ה-Worker `sali` | עכשיו (שרת הביניים) |
 | `DEVICE_TOKENS` | ב-Cloudflare, כסוד של ה-Worker `sali` | בשלב M6 (הבוט). עד אז השרת דוחה כל בקשה, וזה מכוון |
 | `FEED_UPLOAD_CODE` | ב-Cloudflare, כסוד של ה-Worker `sali`, ואותו קוד בהגדרות של אפליקציית האנדרואיד | כדי שהמחירים של ויקטורי, קרפור וחצי חינם יגיעו גם לאייפון |
+| `GH_DISPATCH_TOKEN` | ב-Cloudflare, כסוד של ה-Worker `sali` | כדי שמחירי רמי לוי ושופרסל יתעדכנו כל שעתיים |
 | `EXPO_TOKEN` | ב-GitHub Secrets של הריפו | עכשיו (בניית ה-APK לאנדרואיד) |
 
 ## איך שרת הביניים עולה לאוויר
@@ -34,6 +35,15 @@ Cloudflare מחובר לריפו (Workers Builds). כל דחיפה ל-main בו�
 3. באפליקציית האנדרואיד: הגדרות ← "קוד חיבור" ← מדביקים את אותו קוד ← "איסוף מחירים עכשיו".
 
 הקוד מאפשר רק העלאה של קובצי מחירים ציבוריים. הוא לא פותח שום דבר אחר.
+
+## עדכון אוטומטי של רמי לוי ושופרסל (GH_DISPATCH_TOKEN)
+
+השעון של Cloudflare מפעיל כל שעתיים את בניית המחירים ב-GitHub. לזה צריך טוקן GitHub מוגבל:
+
+1. ב-GitHub: Settings ← Developer settings ← Personal access tokens ← Fine-grained tokens ← Generate new token.
+2. Repository access: **Only select repositories** ← `Sali`. Permissions ← Repository permissions ← **Actions: Read and write**. שום הרשאה אחרת.
+3. Expiration: שנה (המקסימום). רשמו ביומן תזכורת לחדש לפני שהוא פג: טוקן שפג עוצר את העדכון בשקט, ובכתובת `/health` של השרת יופיע `lastDispatch.status` 401.
+4. ב-Cloudflare: Workers & Pages ← `sali` ← Settings ← Variables and secrets ← Add. Type: **Secret**. Name: `GH_DISPATCH_TOKEN`. Value: הטוקן. Deploy.
 
 ## 2. Expo (בניית ה-APK)
 

@@ -370,3 +370,5 @@ export default function Chat() {
     </KeyboardAvoidingView>
   );
 }
+
+export { ErrorBoundary } from "@/components/ScreenError";

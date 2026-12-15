@@ -127,3 +127,5 @@ export default function MyStoreScreen() {
     </ScrollView>
   );
 }
+
+export { ErrorBoundary } from "@/components/ScreenError";

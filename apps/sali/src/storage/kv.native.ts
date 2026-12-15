@@ -11,3 +11,19 @@ export const kv: KeyValueStore = {
 export async function requestPersistence(): Promise<boolean> {
   return true; // app storage on Android is not evicted
 }
+
+/** Synchronous write, for the last moment before a crash ends the process. */
+export function setSync(key: string, value: string): void {
+  try {
+    Storage.setItemSync(key, value);
+  } catch {
+    /* nothing more can be done */
+  }
+}
+export function getSync(key: string): string | null {
+  try {
+    return Storage.getItemSync(key);
+  } catch {
+    return null;
+  }
+}

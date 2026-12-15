@@ -320,3 +320,5 @@ export default function PasteScreen() {
     </View>
   );
 }
+
+export { ErrorBoundary } from "@/components/ScreenError";

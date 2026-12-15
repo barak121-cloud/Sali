@@ -48,10 +48,13 @@ function pacer() {
   };
 }
 
-// "עצירה" in Settings: the running collection stops at the next piece.
+// "עצירה" in Settings: the running collection stops at the next piece, and a download in
+// progress is cut off at once.
 let stopRequested = false;
+let current: AbortController | null = null;
 export function stopCollection(): void {
   stopRequested = true;
+  current?.abort();
 }
 export function resetStop(): void {
   stopRequested = false;
@@ -62,25 +65,28 @@ function checkStop(): void {
 
 const UA = { "User-Agent": "Mozilla/5.0 (Linux; Android 14) Sali/0.1", Accept: "*/*" };
 
-/** fetch with a time limit: a stalled connection never leaves the collection hanging. */
-async function fetchLimited(url: string, ms: number): Promise<Response> {
+/** Download with a time limit that covers the whole body, not only the headers (the fetch in
+ * Expo resolves at the headers and streams the body afterwards). */
+async function download<T>(url: string, ms: number, read: (r: Response) => Promise<T>): Promise<T> {
+  checkStop();
   const ctl = new AbortController();
+  current = ctl;
   const timer = setTimeout(() => ctl.abort(), ms);
   try {
-    return await fetch(url, { headers: UA, signal: ctl.signal });
+    const r = await fetch(url, { headers: UA, signal: ctl.signal });
+    if (!r.ok) throw new Error(`${new URL(url).hostname} ${r.status}`);
+    if (Number(r.headers.get("content-length") || 0) > MAX_DOWNLOAD) throw new Error("file too large");
+    return await read(r);
   } catch (e) {
+    if (stopRequested) throw new Error("נעצר");
     throw new Error(ctl.signal.aborted ? `${new URL(url).hostname}: לא ענה בזמן` : e instanceof Error ? e.message : String(e));
   } finally {
     clearTimeout(timer);
+    if (current === ctl) current = null;
   }
 }
 
-async function text(url: string): Promise<string> {
-  checkStop();
-  const r = await fetchLimited(url, 45_000);
-  if (!r.ok) throw new Error(`${new URL(url).hostname} ${r.status}`);
-  return r.text();
-}
+const text = (url: string) => download(url, 45_000, (r) => r.text());
 
 /** The portals that publish the files (never cart-fill sites, even if a chain gets both). */
 const PORTAL_HOSTS = ["laibcatalog.co.il", "prices.carrefour.co.il", "shop.hazi-hinam.co.il"];
@@ -112,33 +118,40 @@ const safeName = (n: string) => /^[\w.\-]{3,120}$/.test(n);
  * held as one big string (Carrefour's promotion file unpacks to tens of MB). */
 async function streamFile(url: string, sink: { pushText(t: string): void }): Promise<void> {
   if (!safeFileUrl(url)) throw new Error(`blocked link ${url.slice(0, 40)}`);
-  checkStop();
-  const r = await fetchLimited(url, 180_000);
-  if (!r.ok) throw new Error(`download ${r.status}`);
-  if (Number(r.headers.get("content-length") || 0) > MAX_DOWNLOAD) throw new Error("file too large");
-  const u8 = new Uint8Array(await r.arrayBuffer());
+  const u8 = await download(url, 180_000, async (r) => new Uint8Array(await r.arrayBuffer()));
   if (u8.length > MAX_DOWNLOAD) throw new Error("file too large");
   const feeder = new TextFeeder(sink);
   const pace = pacer();
+  // Unpacked bytes wait in a queue and go to the parser in small slices with a pause between
+  // them: 16 KB of gzip can unpack to more than half a megabyte of text.
+  const queue: Uint8Array[] = [];
+  const SLICE = 32768;
+  const drain = async () => {
+    while (queue.length) {
+      const c = queue.shift()!;
+      for (let i = 0; i < c.length; i += SLICE) {
+        checkStop();
+        feeder.push(c.subarray(i, i + SLICE));
+        await pace();
+      }
+    }
+  };
   if (u8[0] === 0x1f && u8[1] === 0x8b) {
     let total = 0;
     const g = new Gunzip((chunk) => {
       total += chunk.length;
       if (total > MAX_UNPACKED) throw new Error("file too large unpacked");
-      feeder.push(chunk);
+      queue.push(chunk);
     });
     const STEP = 16384;
     for (let i = 0; i < u8.length; i += STEP) {
       checkStop();
       g.push(u8.subarray(i, i + STEP), i + STEP >= u8.length);
-      await pace();
+      await drain();
     }
   } else {
-    for (let i = 0; i < u8.length; i += 65536) {
-      checkStop();
-      feeder.push(u8.subarray(i, i + 65536));
-      await pace();
-    }
+    queue.push(u8);
+    await drain();
   }
 }
 
@@ -166,6 +179,7 @@ async function listVictory(): Promise<Listed[]> {
         if (safeName(name)) out.push({ name, url: `https://laibcatalog.co.il/webapi/${edi}/${encodeURIComponent(name)}` });
       }
     } catch {
+      if (stopRequested) throw new Error("נעצר");
       /* try the next sub-chain */
     }
   }
@@ -204,6 +218,7 @@ async function listHaziHinam(): Promise<Listed[]> {
         try {
           html = await text(`https://shop.hazi-hinam.co.il/Prices?d=${d}&t=${t}&f=null${p > 1 ? `&p=${p}` : ""}`);
         } catch {
+          if (stopRequested) throw new Error("נעצר");
           break;
         }
         const rows = scanBlocks(html, "tr").map((row) => scanBlocks(row, "td"));

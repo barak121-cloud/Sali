@@ -63,15 +63,22 @@ export class BlockScanner {
   private open(s: string, from: number): number {
     if (this.spelled) return findTag(s, `<${this.spelled}`, from);
     let best = -1;
+    let spelled: string | null = null;
+    let cut = false;
     for (const v of this.variants) {
       const i = findTag(s, `<${v}`, from);
-      if (i === -2) return -2;
-      if (i >= 0 && (best < 0 || i < best)) {
+      if (i === -2) cut = true;
+      else if (i >= 0 && (best < 0 || i < best)) {
         best = i;
-        this.spelled = v;
+        spelled = v;
       }
     }
-    return best;
+    // A variant cut at the very end of the text comes after any complete match.
+    if (best >= 0) {
+      this.spelled = spelled;
+      return best;
+    }
+    return cut ? -2 : -1;
   }
 
   push(text: string): void {
@@ -220,12 +227,33 @@ export function leafValue(block: string, tag: string): string | undefined {
   return undefined;
 }
 
+type NativeDecoder = { decode(u8: Uint8Array, o?: { stream?: boolean }): string };
+/** The engine's own TextDecoder when it has one for this encoding (much faster than JS). */
+function nativeDecoder(label: "utf-8" | "utf-16le"): NativeDecoder | null {
+  try {
+    const TD = (globalThis as unknown as { TextDecoder?: new (l: string, o?: { ignoreBOM?: boolean }) => NativeDecoder }).TextDecoder;
+    if (!TD) return null;
+    const d = new TD(label, { ignoreBOM: true });
+    // Some polyfills accept the label but cannot stream; check once.
+    const probe = label === "utf-8" ? new Uint8Array([0xd7]) : new Uint8Array([0xd0]);
+    const rest = label === "utf-8" ? new Uint8Array([0x90]) : new Uint8Array([0x05]);
+    if (d.decode(probe, { stream: true }) + d.decode(rest, { stream: true }) !== "\u05d0") return null;
+    return new TD(label, { ignoreBOM: true });
+  } catch {
+    return null;
+  }
+}
+
 /** Bytes to text in pieces: UTF-16LE with a BOM, else UTF-8. Never splits a character. */
 export class TextChunkDecoder {
   private mode: "unknown" | "utf8" | "utf16" = "unknown";
   private carry: Uint8Array | null = null;
+  private native: NativeDecoder | null = null;
+  /** Tests turn this off to check the JS fallback. */
+  static useNative = true;
 
   push(chunk: Uint8Array): string {
+    if (this.native) return this.native.decode(chunk, { stream: true });
     let u8 = chunk;
     if (this.carry) {
       const m = new Uint8Array(this.carry.length + chunk.length);
@@ -247,6 +275,8 @@ export class TextChunkDecoder {
         this.mode = "utf8";
         if (u8[0] === 0xef && u8[1] === 0xbb && u8[2] === 0xbf) start = 3;
       }
+      this.native = TextChunkDecoder.useNative ? nativeDecoder(this.mode === "utf16" ? "utf-16le" : "utf-8") : null;
+      if (this.native) return this.native.decode(u8.subarray(start), { stream: true });
     }
     let end = u8.length;
     if (this.mode === "utf16") end -= (end - start) % 2;

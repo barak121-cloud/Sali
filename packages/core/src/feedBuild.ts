@@ -133,7 +133,8 @@ function promoRow(b: string, prices: Map<string, number>, today: string): RawPro
   // items this store sells.
   const items: Record<string, string>[] = [];
   for (const x of itemsXml) {
-    const code = leafValue(x, "ItemCode");
+    // Fast path for the usual spelling; any other spelling (ITEMCODE, attributes…) via leafFields.
+    const code = leafValue(x, "ItemCode") ?? leafFields(x).itemcode;
     if (code === undefined || !prices.has(code)) continue;
     const it = leafFields(x);
     if (prices.has(it.itemcode) && ["0", "", undefined].includes(it.isgiftitem)) items.push(it);

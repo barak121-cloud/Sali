@@ -123,7 +123,12 @@ export async function handle(req: Request, env: Env, doFetch: FetchLike = fetch)
 
   if (req.method === "OPTIONS") return new Response(null, { status: 204, headers: cors(env) });
   if (req.method === "GET" && url.pathname === "/health") {
-    const lastDispatch = env.FEEDS ? await (await env.FEEDS.get(env.FEEDS.idFromName("feeds")).fetch(new Request("https://internal/internal/dispatch"))).json().catch(() => null) : null;
+    let lastDispatch: unknown = null;
+    try {
+      if (env.FEEDS) lastDispatch = await (await env.FEEDS.get(env.FEEDS.idFromName("feeds")).fetch(new Request("https://internal/internal/dispatch"))).json();
+    } catch {
+      /* health stays up even if the store does not answer */
+    }
     return json(200, {
       ok: true, version: VERSION, keyConfigured: Boolean(env.ANTHROPIC_API_KEY),
       feedStore: Boolean(env.FEEDS), uploadCodeConfigured: Boolean(env.FEED_UPLOAD_CODE),

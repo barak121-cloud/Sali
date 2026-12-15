@@ -60,7 +60,18 @@ test("removeBlocks removes the element and its content", () => {
   assert.equal(removeBlocks("<P><A>1</A></P>", "Clubs"), "<P><A>1</A></P>");
 });
 
-test("TextChunkDecoder never splits a character (UTF-8 and UTF-16 with BOM)", () => {
+test("a tag cut at the end does not hide an earlier complete block (any spelling)", () => {
+  const got: string[] = [];
+  const sc = new BlockScanner("Item", (b) => got.push(b));
+  sc.push("<Item><A>1</A></Item><ITEM");
+  sc.push("S>");
+  sc.end();
+  assert.deepEqual(got, ["<A>1</A>"]);
+});
+
+for (const native of [true, false])
+test(`TextChunkDecoder never splits a character (UTF-8 and UTF-16 with BOM), ${native ? "engine decoder" : "JS fallback"}`, () => {
+  TextChunkDecoder.useNative = native;
   const text = "<a>חלב 3% ✓ 🍞</a>".repeat(50);
   const u8 = new Uint8Array([0xef, 0xbb, 0xbf, ...new TextEncoder().encode(text)]);
   const u16 = new Uint8Array(2 + text.length * 2);
@@ -77,4 +88,5 @@ test("TextChunkDecoder never splits a character (UTF-8 and UTF-16 with BOM)", ()
       for (let i = 0; i < bytes.length; i += size) out += d.push(bytes.subarray(i, i + size));
       assert.equal(out, text, `size ${size}`);
     }
+  TextChunkDecoder.useNative = true;
 });

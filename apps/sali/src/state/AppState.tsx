@@ -110,12 +110,14 @@ const defaultSettings: Settings = {
 
 const REFRESH_AFTER_MS = 60 * 60 * 1000;
 
-/** Every download has a time limit, so a stalled connection never leaves a screen waiting. */
-async function fetchLimited(url: string, init: RequestInit = {}, ms = 60_000): Promise<Response> {
+/** Every download has a time limit that covers the whole body (Expo's fetch resolves at the
+ * headers), so a stalled connection never leaves a screen waiting. */
+async function fetchText(url: string, init: RequestInit = {}, ms = 60_000): Promise<{ ok: boolean; status: number; text: string }> {
   const ctl = new AbortController();
   const timer = setTimeout(() => ctl.abort(), ms);
   try {
-    return await fetch(url, { ...init, signal: ctl.signal });
+    const r = await fetch(url, { ...init, signal: ctl.signal });
+    return { ok: r.ok, status: r.status, text: r.ok ? await r.text() : "" };
   } finally {
     clearTimeout(timer);
   }
@@ -143,9 +145,9 @@ export function AppStateProvider({ children }: { children: React.ReactNode }) {
     setFeedError(undefined);
     try {
       const cachedIndex = await readJson<FeedIndex | null>(kv, KEYS.feedIndex, null);
-      const res = await fetchLimited(`${FEED_BASE_URL}/index.json`, { cache: "no-store" });
+      const res = await fetchText(`${FEED_BASE_URL}/index.json`, { cache: "no-store" });
       if (!res.ok) throw new Error(`index ${res.status}`);
-      const index = (await res.json()) as FeedIndex;
+      const index = JSON.parse(res.text) as FeedIndex;
       const next: StoreFeed[] = [];
       for (const s of index.stores) {
         if (!s.updatedAt) continue;
@@ -153,9 +155,9 @@ export function AppStateProvider({ children }: { children: React.ReactNode }) {
         const cachedRaw = force || cachedStore?.updatedAt !== s.updatedAt ? null : await kv.get(KEYS.feed(s.chainId));
         let feed = cachedRaw ? parseFeedText(cachedRaw) : null;
         if (!feed) {
-          const r = await fetchLimited(`${FEED_BASE_URL}/${s.chainId}.json`);
+          const r = await fetchText(`${FEED_BASE_URL}/${s.chainId}.json`);
           if (!r.ok) continue;
-          const raw = await r.text();
+          const raw = r.text;
           // Saved only after it parses as a feed, so a bad download can never block the next start.
           feed = parseFeedText(raw);
           if (!feed) continue;
@@ -165,9 +167,9 @@ export function AppStateProvider({ children }: { children: React.ReactNode }) {
       }
       // Chains collected by the Android phone in Israel, shared through the proxy.
       try {
-        const pr = await fetchLimited(`${PROXY_BASE}/v1/feed/index.json`, { cache: "no-store" });
+        const pr = await fetchText(`${PROXY_BASE}/v1/feed/index.json`, { cache: "no-store" });
         if (pr.ok) {
-          const pIndex = (await pr.json()) as FeedIndex;
+          const pIndex = JSON.parse(pr.text) as FeedIndex;
           const local = await readJson<FeedIndex["stores"]>(kv, "feed.local.index", []);
           for (const s of pIndex.stores ?? []) {
             const mine = local.find((l) => l.chainId === s.chainId);
@@ -177,9 +179,9 @@ export function AppStateProvider({ children }: { children: React.ReactNode }) {
             else if (!force && cachedStore?.updatedAt === s.updatedAt) raw = await kv.get(KEYS.feed(s.chainId));
             let feed = raw ? parseFeedText(raw) : null;
             if (!feed) {
-              const r = await fetchLimited(`${PROXY_BASE}/v1/feed/${s.chainId}.json`);
+              const r = await fetchText(`${PROXY_BASE}/v1/feed/${s.chainId}.json`);
               if (!r.ok) continue;
-              raw = await r.text();
+              raw = r.text;
               feed = parseFeedText(raw);
               if (!feed || feed.chainId !== s.chainId) continue;
               await kv.set(KEYS.feed(s.chainId), raw);
@@ -330,7 +332,12 @@ export function AppStateProvider({ children }: { children: React.ReactNode }) {
   const setAddress = useCallback((a: DeliveryAddress | null) => {
     setAddressState(a);
     if (a) void writeJson(kv, ADDRESS_KEY, a);
-    else void kv.remove(ADDRESS_KEY);
+    else {
+      // Deleting the address also deletes what was learned about it.
+      void kv.remove(ADDRESS_KEY);
+      void kv.remove("coverage.v1");
+      setCoverageState(null);
+    }
   }, []);
 
   const [collecting, setCollecting] = useState(false);

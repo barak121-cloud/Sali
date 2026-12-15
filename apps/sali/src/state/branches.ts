@@ -27,9 +27,14 @@ export async function loadBranches(): Promise<Branch[]> {
     try {
       const ctl = new AbortController();
       const t = setTimeout(() => ctl.abort(), 30_000);
-      const r = await fetch(`${FEED_BASE_URL}/stores-${chainId}.json`, { signal: ctl.signal }).finally(() => clearTimeout(t));
-      if (!r.ok) throw new Error(String(r.status));
-      const raw: unknown = await r.json();
+      let raw: unknown;
+      try {
+        const r = await fetch(`${FEED_BASE_URL}/stores-${chainId}.json`, { signal: ctl.signal });
+        if (!r.ok) throw new Error(String(r.status));
+        raw = await r.json();
+      } finally {
+        clearTimeout(t);
+      }
       const list = Array.isArray(raw) ? physicalBranches(chainId, raw as Record<string, string>[]) : [];
       await writeJson(kv, `branches.${chainId}.server`, { at: Date.now(), list });
       out.push(...list);

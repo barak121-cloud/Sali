@@ -30,3 +30,9 @@ export async function requestPersistence(): Promise<boolean> {
     return false;
   }
 }
+
+/** The web app has no synchronous store; crash notes are kept in memory only there. */
+export function setSync(_key: string, _value: string): void {}
+export function getSync(_key: string): string | null {
+  return null;
+}

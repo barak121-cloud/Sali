@@ -1,7 +1,8 @@
 // A local log of problems, kept only on this phone (rule 2: no crash reporter that sends data).
 // The user can copy it from Settings and send it to whoever helps him.
 import { scrubMessage } from "@sali/core";
-import { kv } from "@/storage/kv";
+import { AppState as RNAppState } from "react-native";
+import { getSync, kv, setSync } from "@/storage/kv";
 
 const KEY = "diag.log.v1";
 const MAX = 120;
@@ -18,6 +19,17 @@ const listeners = new Set<() => void>();
 
 /** Short, without personal details (emails, phone numbers, long numbers, street words are cut). */
 const clean = (s: string) => scrubMessage(s.replace(/\s+/g, " ")).slice(0, 300);
+
+/** A crash ends the process right after the handler: write it synchronously, now. */
+function logFatalSync(where: string, e: unknown): void {
+  try {
+    const list: DiagEntry[] = JSON.parse(getSync(KEY) ?? "[]");
+    list.push({ at: Date.now(), where, msg: clean(e instanceof Error ? `${e.name}: ${e.message}` : String(e)) });
+    setSync(KEY, JSON.stringify(list.slice(-MAX)));
+  } catch {
+    /* nothing more can be done */
+  }
+}
 
 export function logProblem(where: string, e: unknown): void {
   const msg = clean(e instanceof Error ? `${e.name}: ${e.message}` : String(e));
@@ -70,7 +82,8 @@ export function installDiagnostics(): void {
   };
   const prev = g.ErrorUtils?.getGlobalHandler();
   g.ErrorUtils?.setGlobalHandler((e, fatal) => {
-    logProblem(fatal ? "קריסה" : "שגיאה", e);
+    if (fatal) logFatalSync("קריסה", e);
+    else logProblem("שגיאה", e);
     prev?.(e, fatal);
   });
   try {
@@ -82,11 +95,17 @@ export function installDiagnostics(): void {
     /* not available on this engine */
   }
   // Stall watchdog: a 1-second timer that fired much later means the screen did not respond.
+  // Timers stop while the app is in the background, so that time is never counted.
   let last = Date.now();
+  let active = RNAppState.currentState === "active";
+  RNAppState.addEventListener("change", (st) => {
+    active = st === "active";
+    last = Date.now();
+  });
   setInterval(() => {
     const now = Date.now();
     const late = now - last - 1000;
-    if (late > 3000) logProblem("מסך תקוע", `${Math.round(late / 1000)} שניות${activity ? ` (${activity})` : ""}`);
+    if (active && late > 3000) logProblem("מסך תקוע", `${Math.round(late / 1000)} שניות${activity ? ` (${activity})` : ""}`);
     last = now;
   }, 1000);
 }

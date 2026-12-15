@@ -194,3 +194,5 @@ export default function AddressScreen() {
     </KeyboardAvoidingView>
   );
 }
+
+export { ErrorBoundary } from "@/components/ScreenError";

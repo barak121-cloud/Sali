@@ -10,6 +10,7 @@ if (!projectId) {
   process.exit(1);
 }
 app.expo.runtimeVersion = { policy: "appVersion" };
-app.expo.updates = { url: `https://u.expo.dev/${projectId}`, checkAutomatically: "ON_LOAD", fallbackToCacheTimeout: 0 };
+// Merge: keep checkAutomatically from app.json (WIFI_ONLY: on mobile data the app asks first).
+app.expo.updates = { checkAutomatically: "WIFI_ONLY", ...app.expo.updates, url: `https://u.expo.dev/${projectId}`, fallbackToCacheTimeout: 0 };
 fs.writeFileSync(file, JSON.stringify(app, null, 2) + "\n");
 console.log(`expo-updates -> ${app.expo.updates.url}`);

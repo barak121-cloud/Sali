@@ -13,3 +13,5 @@ export default function FillScreen() {
     </>
   );
 }
+
+export { ErrorBoundary } from "@/components/ScreenError";

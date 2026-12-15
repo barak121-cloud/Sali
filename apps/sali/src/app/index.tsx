@@ -146,3 +146,5 @@ export default function BasketScreen() {
     </View>
   );
 }
+
+export { ErrorBoundary } from "@/components/ScreenError";

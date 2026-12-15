@@ -191,3 +191,5 @@ export default function AddScreen() {
     </View>
   );
 }
+
+export { ErrorBoundary } from "@/components/ScreenError";

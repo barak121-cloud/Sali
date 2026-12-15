@@ -10,3 +10,5 @@ export default function AgentScreen() {
   if (!__DEV__) return <T style={{ padding: 24 }}>המסך הזה קיים רק בגרסת פיתוח.</T>;
   return <AgentTest chainId={chain} />;
 }
+
+export { ErrorBoundary } from "@/components/ScreenError";

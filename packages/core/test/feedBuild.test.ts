@@ -170,3 +170,11 @@ test("bytesToTextAsync: same text as bytesToText, UTF-8 characters never split, 
   }
   assert.equal(await bytesToTextAsync(u16, pause, 9), text);
 });
+
+test("promotion item codes in any spelling are read (ITEMCODE, attributes, spaces)", () => {
+  const map = new Map([["200", 10]]);
+  for (const tag of ["<ITEMCODE>200</ITEMCODE>", "<ItemCode >200</ItemCode >", '<ItemCode t="1">200</ItemCode>', "<itemCode>200</itemCode>"]) {
+    const xml = `<Root><Promotion><PromotionId>1</PromotionId><PromotionStartDate>2026-12-01</PromotionStartDate><PromotionEndDate>2026-12-31</PromotionEndDate><RewardType>1</RewardType><MinQty>2</MinQty><DiscountedPrice>16</DiscountedPrice><PromotionDescription>2 ב-16</PromotionDescription><PromotionItems><Item>${tag}<IsGiftItem>0</IsGiftItem></Item></PromotionItems></Promotion></Root>`;
+    assert.equal(compactPromosXml(xml, map, "2026-12-14").length, 1, tag);
+  }
+});
