@@ -1,0 +1,1328 @@
+{
+ "stats": {
+  "rewardtype": [
+   [
+    "1",
+    239
+   ],
+   [
+    "9",
+    3
+   ],
+   [
+    "2",
+    1
+   ]
+  ],
+  "discounttype": [
+   [
+    "1",
+    242
+   ],
+   [
+    "0",
+    1
+   ]
+  ],
+  "minqty": [
+   [
+    "1",
+    169
+   ],
+   [
+    "2",
+    41
+   ],
+   [
+    "3",
+    22
+   ],
+   [
+    "4",
+    7
+   ],
+   [
+    "5",
+    2
+   ],
+   [
+    "6",
+    1
+   ],
+   [
+    "9",
+    1
+   ]
+  ],
+  "allowmultiplediscounts": [
+   [
+    "0",
+    243
+   ]
+  ],
+  "additionaliscoupon": [
+   [
+    "0",
+    243
+   ]
+  ],
+  "additionalgiftcount": [
+   [
+    "0",
+    243
+   ]
+  ],
+  "additionalistotal": [
+   [
+    "0",
+    243
+   ]
+  ],
+  "isweightedpromo": [
+   [
+    "",
+    243
+   ]
+  ],
+  "minnoofitemofered": [
+   [
+    "10",
+    243
+   ]
+  ],
+  "clubs": [
+   [
+    "0",
+    242
+   ],
+   [
+    "2",
+    1
+   ]
+  ],
+  "itemsPerPromo": [
+   [
+    1,
+    132
+   ],
+   [
+    2,
+    35
+   ],
+   [
+    10,
+    22
+   ],
+   [
+    4,
+    16
+   ],
+   [
+    3,
+    14
+   ],
+   [
+    5,
+    11
+   ],
+   [
+    6,
+    7
+   ],
+   [
+    8,
+    3
+   ],
+   [
+    7,
+    2
+   ],
+   [
+    9,
+    1
+   ]
+  ],
+  "fieldNames": [
+   [
+    "promotionid",
+    243
+   ],
+   [
+    "promotiondescription",
+    243
+   ],
+   [
+    "promotionupdatedate",
+    243
+   ],
+   [
+    "promotionstartdate",
+    243
+   ],
+   [
+    "promotionstarthour",
+    243
+   ],
+   [
+    "promotionenddate",
+    243
+   ],
+   [
+    "promotionendhour",
+    243
+   ],
+   [
+    "rewardtype",
+    243
+   ],
+   [
+    "discounttype",
+    243
+   ],
+   [
+    "discountrate",
+    243
+   ],
+   [
+    "allowmultiplediscounts",
+    243
+   ],
+   [
+    "minqty",
+    243
+   ],
+   [
+    "maxqty",
+    243
+   ],
+   [
+    "discountedprice",
+    243
+   ],
+   [
+    "discountedpricepermida",
+    243
+   ],
+   [
+    "minnoofitemofered",
+    243
+   ],
+   [
+    "additionaliscoupon",
+    243
+   ],
+   [
+    "additionalgiftcount",
+    243
+   ],
+   [
+    "additionalistotal",
+    243
+   ],
+   [
+    "additionalisactive",
+    243
+   ],
+   [
+    "remarks",
+    243
+   ]
+  ],
+  "itemFieldNames": [
+   [
+    "itemcode",
+    243
+   ],
+   [
+    "isgiftitem",
+    243
+   ],
+   [
+    "itemtype",
+    243
+   ]
+  ]
+ },
+ "sample": [
+  {
+   "fields": {
+    "promotionid": "910371539",
+    "promotiondescription": "פופקורן למיקרו 2 יח' ב-20 ש\"ח",
+    "promotionupdatedate": "2026-12-16 10:48:00",
+    "promotionstartdate": "2026-12-16",
+    "promotionstarthour": "00:00:00",
+    "promotionenddate": "2027-01-31",
+    "promotionendhour": "23:59:00",
+    "rewardtype": "1",
+    "discounttype": "1",
+    "discountrate": "0.00",
+    "allowmultiplediscounts": "0",
+    "minqty": "2",
+    "maxqty": "0",
+    "discountedprice": "20",
+    "discountedpricepermida": "10",
+    "minnoofitemofered": "10",
+    "additionaliscoupon": "0",
+    "additionalgiftcount": "0",
+    "additionalistotal": "0",
+    "additionalisactive": "1",
+    "remarks": "פופקורן למיקרו 2 יח'"
+   },
+   "items": [
+    {
+     "itemcode": "7290020661005",
+     "isgiftitem": "0",
+     "itemtype": "1"
+    }
+   ],
+   "clubs": [
+    "0"
+   ]
+  },
+  {
+   "fields": {
+    "promotionid": "910371538",
+    "promotiondescription": "ליבת גומי בציפוי סוכריות ב-15.90 ש\"ח",
+    "promotionupdatedate": "2026-12-16 09:56:00",
+    "promotionstartdate": "2026-12-16",
+    "promotionstarthour": "00:00:00",
+    "promotionenddate": "2026-12-31",
+    "promotionendhour": "23:59:00",
+    "rewardtype": "1",
+    "discounttype": "1",
+    "discountrate": "0.00",
+    "allowmultiplediscounts": "0",
+    "minqty": "1",
+    "maxqty": "0",
+    "discountedprice": "15.9",
+    "discountedpricepermida": "15.9",
+    "minnoofitemofered": "10",
+    "additionaliscoupon": "0",
+    "additionalgiftcount": "0",
+    "additionalistotal": "0",
+    "additionalisactive": "1",
+    "remarks": "ליבת גומי בציפוי סוכ"
+   },
+   "items": [
+    {
+     "itemcode": "7290122881769",
+     "isgiftitem": "0",
+     "itemtype": "1"
+    }
+   ],
+   "clubs": [
+    "0"
+   ]
+  },
+  {
+   "fields": {
+    "promotionid": "910371537",
+    "promotiondescription": "ויסקי מקאלן דאבל ב-239.90 ש\"ח",
+    "promotionupdatedate": "2026-12-16 09:54:00",
+    "promotionstartdate": "2026-12-06",
+    "promotionstarthour": "00:00:00",
+    "promotionenddate": "2027-01-02",
+    "promotionendhour": "23:59:00",
+    "rewardtype": "1",
+    "discounttype": "1",
+    "discountrate": "0.00",
+    "allowmultiplediscounts": "0",
+    "minqty": "1",
+    "maxqty": "2",
+    "discountedprice": "239.9",
+    "discountedpricepermida": "239.9",
+    "minnoofitemofered": "10",
+    "additionaliscoupon": "0",
+    "additionalgiftcount": "0",
+    "additionalistotal": "0",
+    "additionalisactive": "1",
+    "remarks": "ויסקי מקאלן דאבל ב-2"
+   },
+   "items": [
+    {
+     "itemcode": "5010314302863",
+     "isgiftitem": "0",
+     "itemtype": "1"
+    }
+   ],
+   "clubs": [
+    "0"
+   ]
+  },
+  {
+   "fields": {
+    "promotionid": "910371536",
+    "promotiondescription": "פטרון  סילבר ב-159.90 ש\"ח",
+    "promotionupdatedate": "2026-12-16 09:53:00",
+    "promotionstartdate": "2026-12-16",
+    "promotionstarthour": "00:00:00",
+    "promotionenddate": "2027-01-02",
+    "promotionendhour": "23:59:00",
+    "rewardtype": "1",
+    "discounttype": "1",
+    "discountrate": "0.00",
+    "allowmultiplediscounts": "0",
+    "minqty": "1",
+    "maxqty": "0",
+    "discountedprice": "159.9",
+    "discountedpricepermida": "159.9",
+    "minnoofitemofered": "10",
+    "additionaliscoupon": "0",
+    "additionalgiftcount": "0",
+    "additionalistotal": "0",
+    "additionalisactive": "1",
+    "remarks": "פטרון  סילבר ב-159.9"
+   },
+   "items": [
+    {
+     "itemcode": "721733000739",
+     "isgiftitem": "0",
+     "itemtype": "1"
+    }
+   ],
+   "clubs": [
+    "0"
+   ]
+  },
+  {
+   "fields": {
+    "promotionid": "910371535",
+    "promotiondescription": "גין בומביי ב-99.90 ש\"ח",
+    "promotionupdatedate": "2026-12-16 09:52:00",
+    "promotionstartdate": "2026-04-13",
+    "promotionstarthour": "00:00:00",
+    "promotionenddate": "2027-01-02",
+    "promotionendhour": "23:59:00",
+    "rewardtype": "1",
+    "discounttype": "1",
+    "discountrate": "0.00",
+    "allowmultiplediscounts": "0",
+    "minqty": "1",
+    "maxqty": "2",
+    "discountedprice": "99.9",
+    "discountedpricepermida": "99.9",
+    "minnoofitemofered": "10",
+    "additionaliscoupon": "0",
+    "additionalgiftcount": "0",
+    "additionalistotal": "0",
+    "additionalisactive": "1",
+    "remarks": "גין בומביי ב-99.90 ש"
+   },
+   "items": [
+    {
+     "itemcode": "5010677716000",
+     "isgiftitem": "0",
+     "itemtype": "1"
+    }
+   ],
+   "clubs": [
+    "0"
+   ]
+  },
+  {
+   "fields": {
+    "promotionid": "910371534",
+    "promotiondescription": "וויסקי סקוטי ב-129.90 ש\"ח",
+    "promotionupdatedate": "2026-12-16 09:51:00",
+    "promotionstartdate": "2026-12-06",
+    "promotionstarthour": "00:00:00",
+    "promotionenddate": "2027-01-02",
+    "promotionendhour": "23:59:00",
+    "rewardtype": "1",
+    "discounttype": "1",
+    "discountrate": "0.00",
+    "allowmultiplediscounts": "0",
+    "minqty": "1",
+    "maxqty": "0",
+    "discountedprice": "129.9",
+    "discountedpricepermida": "129.9",
+    "minnoofitemofered": "10",
+    "additionaliscoupon": "0",
+    "additionalgiftcount": "0",
+    "additionalistotal": "0",
+    "additionalisactive": "1",
+    "remarks": "וויסקי סקוטי ב-129.9"
+   },
+   "items": [
+    {
+     "itemcode": "5010494990300",
+     "isgiftitem": "0",
+     "itemtype": "1"
+    },
+    {
+     "itemcode": "5010494990393",
+     "isgiftitem": "0",
+     "itemtype": "1"
+    }
+   ],
+   "clubs": [
+    "0"
+   ]
+  },
+  {
+   "fields": {
+    "promotionid": "910371532",
+    "promotiondescription": "וודקה גריי גוס 119.90 ש\"ח",
+    "promotionupdatedate": "2026-12-16 09:48:00",
+    "promotionstartdate": "2026-05-06",
+    "promotionstarthour": "00:00:00",
+    "promotionenddate": "2027-01-02",
+    "promotionendhour": "23:59:00",
+    "rewardtype": "1",
+    "discounttype": "1",
+    "discountrate": "0.00",
+    "allowmultiplediscounts": "0",
+    "minqty": "1",
+    "maxqty": "2",
+    "discountedprice": "119.9",
+    "discountedpricepermida": "119.9",
+    "minnoofitemofered": "10",
+    "additionaliscoupon": "0",
+    "additionalgiftcount": "0",
+    "additionalistotal": "0",
+    "additionalisactive": "1",
+    "remarks": "וודקה גריי גוס 119.9"
+   },
+   "items": [
+    {
+     "itemcode": "7290003208579",
+     "isgiftitem": "0",
+     "itemtype": "1"
+    }
+   ],
+   "clubs": [
+    "0"
+   ]
+  },
+  {
+   "fields": {
+    "promotionid": "910371531",
+    "promotiondescription": "וודקה פינלנדיה ב-69.90 ש\"ח",
+    "promotionupdatedate": "2026-12-16 09:47:00",
+    "promotionstartdate": "2026-12-06",
+    "promotionstarthour": "00:00:00",
+    "promotionenddate": "2027-01-02",
+    "promotionendhour": "23:59:00",
+    "rewardtype": "1",
+    "discounttype": "1",
+    "discountrate": "0.00",
+    "allowmultiplediscounts": "0",
+    "minqty": "1",
+    "maxqty": "2",
+    "discountedprice": "69.6",
+    "discountedpricepermida": "69.6",
+    "minnoofitemofered": "10",
+    "additionaliscoupon": "0",
+    "additionalgiftcount": "0",
+    "additionalistotal": "0",
+    "additionalisactive": "1",
+    "remarks": "וודקה פינלנדיה ב-69."
+   },
+   "items": [
+    {
+     "itemcode": "6440003100026",
+     "isgiftitem": "0",
+     "itemtype": "1"
+    }
+   ],
+   "clubs": [
+    "0"
+   ]
+  },
+  {
+   "fields": {
+    "promotionid": "910371526",
+    "promotiondescription": "וויסקי סקוטי לאודרס ב-99.90 ש\"ח",
+    "promotionupdatedate": "2026-12-16 09:13:00",
+    "promotionstartdate": "2026-11-19",
+    "promotionstarthour": "00:00:00",
+    "promotionenddate": "2027-01-02",
+    "promotionendhour": "23:59:00",
+    "rewardtype": "1",
+    "discounttype": "1",
+    "discountrate": "0.00",
+    "allowmultiplediscounts": "0",
+    "minqty": "1",
+    "maxqty": "0",
+    "discountedprice": "99.6",
+    "discountedpricepermida": "99.6",
+    "minnoofitemofered": "10",
+    "additionaliscoupon": "0",
+    "additionalgiftcount": "0",
+    "additionalistotal": "0",
+    "additionalisactive": "1",
+    "remarks": "וויסקי סקוטי לאודרס"
+   },
+   "items": [
+    {
+     "itemcode": "5024546366630",
+     "isgiftitem": "0",
+     "itemtype": "1"
+    }
+   ],
+   "clubs": [
+    "0"
+   ]
+  },
+  {
+   "fields": {
+    "promotionid": "910371525",
+    "promotiondescription": "יריכיים עוף טרי 2 ק\"ג ב-45 ש\"ח",
+    "promotionupdatedate": "2026-12-14 12:07:00",
+    "promotionstartdate": "2026-12-14",
+    "promotionstarthour": "00:00:00",
+    "promotionenddate": "2026-12-21",
+    "promotionendhour": "23:59:00",
+    "rewardtype": "1",
+    "discounttype": "1",
+    "discountrate": "0.00",
+    "allowmultiplediscounts": "0",
+    "minqty": "2",
+    "maxqty": "80",
+    "discountedprice": "45",
+    "discountedpricepermida": "22.5",
+    "minnoofitemofered": "10",
+    "additionaliscoupon": "0",
+    "additionalgiftcount": "0",
+    "additionalistotal": "0",
+    "additionalisactive": "1",
+    "remarks": "יריכיים עוף טרי 2 ק\""
+   },
+   "items": [
+    {
+     "itemcode": "2610731",
+     "isgiftitem": "0",
+     "itemtype": "1"
+    },
+    {
+     "itemcode": "2680345",
+     "isgiftitem": "0",
+     "itemtype": "1"
+    }
+   ],
+   "clubs": [
+    "0"
+   ]
+  },
+  {
+   "fields": {
+    "promotionid": "910371524",
+    "promotiondescription": "חזה עוף שלם טרי 3 ק\"ג ב-100 ש\"ח",
+    "promotionupdatedate": "2026-12-14 11:58:00",
+    "promotionstartdate": "2026-12-14",
+    "promotionstarthour": "00:00:00",
+    "promotionenddate": "2026-12-21",
+    "promotionendhour": "23:59:00",
+    "rewardtype": "1",
+    "discounttype": "1",
+    "discountrate": "0.00",
+    "allowmultiplediscounts": "0",
+    "minqty": "3",
+    "maxqty": "180",
+    "discountedprice": "100",
+    "discountedpricepermida": "33.3333",
+    "minnoofitemofered": "10",
+    "additionaliscoupon": "0",
+    "additionalgiftcount": "0",
+    "additionalistotal": "0",
+    "additionalisactive": "1",
+    "remarks": "חזה עוף שלם טרי 3 ק\""
+   },
+   "items": [
+    {
+     "itemcode": "2684213",
+     "isgiftitem": "0",
+     "itemtype": "1"
+    },
+    {
+     "itemcode": "2680161",
+     "isgiftitem": "0",
+     "itemtype": "1"
+    }
+   ],
+   "clubs": [
+    "0"
+   ]
+  },
+  {
+   "fields": {
+    "promotionid": "910371523",
+    "promotiondescription": "שניצל עוף טרי 3 ק\"ג ב-110 ש\"ח",
+    "promotionupdatedate": "2026-12-14 11:56:00",
+    "promotionstartdate": "2026-12-14",
+    "promotionstarthour": "00:00:00",
+    "promotionenddate": "2026-12-21",
+    "promotionendhour": "23:59:00",
+    "rewardtype": "1",
+    "discounttype": "1",
+    "discountrate": "0.00",
+    "allowmultiplediscounts": "0",
+    "minqty": "3",
+    "maxqty": "6",
+    "discountedprice": "110",
+    "discountedpricepermida": "36.6666",
+    "minnoofitemofered": "10",
+    "additionaliscoupon": "0",
+    "additionalgiftcount": "0",
+    "additionalistotal": "0",
+    "additionalisactive": "1",
+    "remarks": "שניצל עוף טרי 3 ק\"ג"
+   },
+   "items": [
+    {
+     "itemcode": "2684206",
+     "isgiftitem": "0",
+     "itemtype": "1"
+    },
+    {
+     "itemcode": "2680154",
+     "isgiftitem": "0",
+     "itemtype": "1"
+    }
+   ],
+   "clubs": [
+    "0"
+   ]
+  },
+  {
+   "fields": {
+    "promotionid": "910371522",
+    "promotiondescription": "שקדי מרק רמי לוי 2 יח' ב-10.90 ש\"ח",
+    "promotionupdatedate": "2026-12-14 11:30:00",
+    "promotionstartdate": "2026-04-13",
+    "promotionstarthour": "00:00:00",
+    "promotionenddate": "2027-01-02",
+    "promotionendhour": "23:59:00",
+    "rewardtype": "1",
+    "discounttype": "1",
+    "discountrate": "0.00",
+    "allowmultiplediscounts": "0",
+    "minqty": "2",
+    "maxqty": "2",
+    "discountedprice": "10.9",
+    "discountedpricepermida": "5.45",
+    "minnoofitemofered": "10",
+    "additionaliscoupon": "0",
+    "additionalgiftcount": "0",
+    "additionalistotal": "0",
+    "additionalisactive": "1",
+    "remarks": "שקדי מרק רמי לוי 2 י"
+   },
+   "items": [
+    {
+     "itemcode": "7290016272925",
+     "isgiftitem": "0",
+     "itemtype": "1"
+    }
+   ],
+   "clubs": [
+    "0"
+   ]
+  },
+  {
+   "fields": {
+    "promotionid": "910371520",
+    "promotiondescription": "טחינה רמי לוי ב-8.90 ש\"ח",
+    "promotionupdatedate": "2026-12-14 11:19:00",
+    "promotionstartdate": "2026-07-12",
+    "promotionstarthour": "00:00:00",
+    "promotionenddate": "2027-01-02",
+    "promotionendhour": "23:59:00",
+    "rewardtype": "1",
+    "discounttype": "1",
+    "discountrate": "0.00",
+    "allowmultiplediscounts": "0",
+    "minqty": "1",
+    "maxqty": "3",
+    "discountedprice": "8.9",
+    "discountedpricepermida": "8.9",
+    "minnoofitemofered": "10",
+    "additionaliscoupon": "0",
+    "additionalgiftcount": "0",
+    "additionalistotal": "0",
+    "additionalisactive": "1",
+    "remarks": "טחינה רמי לוי ב-8.90"
+   },
+   "items": [
+    {
+     "itemcode": "7290020030290",
+     "isgiftitem": "0",
+     "itemtype": "1"
+    }
+   ],
+   "clubs": [
+    "0"
+   ]
+  },
+  {
+   "fields": {
+    "promotionid": "910371519",
+    "promotiondescription": "אבקת כביסה ב-33.90 ש\"ח",
+    "promotionupdatedate": "2026-12-14 11:09:00",
+    "promotionstartdate": "2026-07-19",
+    "promotionstarthour": "00:00:00",
+    "promotionenddate": "2027-01-02",
+    "promotionendhour": "23:59:00",
+    "rewardtype": "1",
+    "discounttype": "1",
+    "discountrate": "0.00",
+    "allowmultiplediscounts": "0",
+    "minqty": "1",
+    "maxqty": "0",
+    "discountedprice": "33.9",
+    "discountedpricepermida": "33.9",
+    "minnoofitemofered": "10",
+    "additionaliscoupon": "0",
+    "additionalgiftcount": "0",
+    "additionalistotal": "0",
+    "additionalisactive": "1",
+    "remarks": "אבקת כביסה ב-33.90 ש"
+   },
+   "items": [
+    {
+     "itemcode": "7290019229995",
+     "isgiftitem": "0",
+     "itemtype": "1"
+    }
+   ],
+   "clubs": [
+    "0"
+   ]
+  },
+  {
+   "fields": {
+    "promotionid": "910371518",
+    "promotiondescription": "בייגלה רמי לוי 4 יח' ב-18 ש\"ח",
+    "promotionupdatedate": "2026-12-14 11:07:00",
+    "promotionstartdate": "2026-08-03",
+    "promotionstarthour": "00:00:00",
+    "promotionenddate": "2026-12-31",
+    "promotionendhour": "23:59:00",
+    "rewardtype": "1",
+    "discounttype": "1",
+    "discountrate": "0.00",
+    "allowmultiplediscounts": "0",
+    "minqty": "4",
+    "maxqty": "0",
+    "discountedprice": "18",
+    "discountedpricepermida": "4.5",
+    "minnoofitemofered": "10",
+    "additionaliscoupon": "0",
+    "additionalgiftcount": "0",
+    "additionalistotal": "0",
+    "additionalisactive": "1",
+    "remarks": "בייגלה רמי לוי 4 יח'"
+   },
+   "items": [
+    {
+     "itemcode": "7290017928289",
+     "isgiftitem": "0",
+     "itemtype": "1"
+    },
+    {
+     "itemcode": "7290017928487",
+     "isgiftitem": "0",
+     "itemtype": "1"
+    },
+    {
+     "itemcode": "7290017928081",
+     "isgiftitem": "0",
+     "itemtype": "1"
+    }
+   ],
+   "clubs": [
+    "0"
+   ]
+  },
+  {
+   "fields": {
+    "promotionid": "910371517",
+    "promotiondescription": "גרעיני תירס 3 יח' ב-9.90 ש\"ח",
+    "promotionupdatedate": "2026-12-14 11:04:00",
+    "promotionstartdate": "2026-08-03",
+    "promotionstarthour": "00:00:00",
+    "promotionenddate": "2027-01-02",
+    "promotionendhour": "23:59:00",
+    "rewardtype": "1",
+    "discounttype": "1",
+    "discountrate": "0.00",
+    "allowmultiplediscounts": "0",
+    "minqty": "3",
+    "maxqty": "0",
+    "discountedprice": "9.9",
+    "discountedpricepermida": "3.3",
+    "minnoofitemofered": "10",
+    "additionaliscoupon": "0",
+    "additionalgiftcount": "0",
+    "additionalistotal": "0",
+    "additionalisactive": "1",
+    "remarks": "גרעיני תירס 3 יח' ב-"
+   },
+   "items": [
+    {
+     "itemcode": "7290119670796",
+     "isgiftitem": "0",
+     "itemtype": "1"
+    },
+    {
+     "itemcode": "7290119670918",
+     "isgiftitem": "0",
+     "itemtype": "1"
+    },
+    {
+     "itemcode": "7290119673261",
+     "isgiftitem": "0",
+     "itemtype": "1"
+    }
+   ],
+   "clubs": [
+    "0"
+   ]
+  },
+  {
+   "fields": {
+    "promotionid": "910371516",
+    "promotiondescription": "עלי גפן 2 יח' ב-15 ש\"ח",
+    "promotionupdatedate": "2026-12-14 11:02:00",
+    "promotionstartdate": "2026-08-05",
+    "promotionstarthour": "00:00:00",
+    "promotionenddate": "2027-01-02",
+    "promotionendhour": "23:59:00",
+    "rewardtype": "1",
+    "discounttype": "1",
+    "discountrate": "0.00",
+    "allowmultiplediscounts": "0",
+    "minqty": "2",
+    "maxqty": "0",
+    "discountedprice": "15",
+    "discountedpricepermida": "7.5",
+    "minnoofitemofered": "10",
+    "additionaliscoupon": "0",
+    "additionalgiftcount": "0",
+    "additionalistotal": "0",
+    "additionalisactive": "1",
+    "remarks": "עלי גפן 2 יח' ב-15 ש"
+   },
+   "items": [
+    {
+     "itemcode": "7290121224536",
+     "isgiftitem": "0",
+     "itemtype": "1"
+    },
+    {
+     "itemcode": "7290121228671",
+     "isgiftitem": "0",
+     "itemtype": "1"
+    },
+    {
+     "itemcode": "7290121222914",
+     "isgiftitem": "0",
+     "itemtype": "1"
+    }
+   ],
+   "clubs": [
+    "0"
+   ]
+  },
+  {
+   "fields": {
+    "promotionid": "910371514",
+    "promotiondescription": "עוגיות חמסה 2 יח' ב-18 ש\"ח",
+    "promotionupdatedate": "2026-12-14 10:45:00",
+    "promotionstartdate": "2026-08-23",
+    "promotionstarthour": "00:00:00",
+    "promotionenddate": "2027-01-02",
+    "promotionendhour": "23:59:00",
+    "rewardtype": "1",
+    "discounttype": "1",
+    "discountrate": "0.00",
+    "allowmultiplediscounts": "0",
+    "minqty": "2",
+    "maxqty": "0",
+    "discountedprice": "18",
+    "discountedpricepermida": "9",
+    "minnoofitemofered": "10",
+    "additionaliscoupon": "0",
+    "additionalgiftcount": "0",
+    "additionalistotal": "0",
+    "additionalisactive": "1",
+    "remarks": "עוגיות חמסה 2 יח' ב-"
+   },
+   "items": [
+    {
+     "itemcode": "7290123331287",
+     "isgiftitem": "0",
+     "itemtype": "1"
+    }
+   ],
+   "clubs": [
+    "0"
+   ]
+  },
+  {
+   "fields": {
+    "promotionid": "910371512",
+    "promotiondescription": "וופל לימון/שוקולד 2 יח' ב-8.90 ש\"ח",
+    "promotionupdatedate": "2026-12-14 10:41:00",
+    "promotionstartdate": "2026-09-10",
+    "promotionstarthour": "00:00:00",
+    "promotionenddate": "2026-12-31",
+    "promotionendhour": "23:59:00",
+    "rewardtype": "1",
+    "discounttype": "1",
+    "discountrate": "0.00",
+    "allowmultiplediscounts": "0",
+    "minqty": "2",
+    "maxqty": "0",
+    "discountedprice": "8.9",
+    "discountedpricepermida": "4.45",
+    "minnoofitemofered": "10",
+    "additionaliscoupon": "0",
+    "additionalgiftcount": "0",
+    "additionalistotal": "0",
+    "additionalisactive": "1",
+    "remarks": "וופל לימון/שוקולד 2"
+   },
+   "items": [
+    {
+     "itemcode": "7290016733860",
+     "isgiftitem": "0",
+     "itemtype": "1"
+    },
+    {
+     "itemcode": "7290015835640",
+     "isgiftitem": "0",
+     "itemtype": "1"
+    }
+   ],
+   "clubs": [
+    "0"
+   ]
+  },
+  {
+   "fields": {
+    "promotionid": "910371533",
+    "promotiondescription": "וויסקי גק דניאלס ב-114.90 ש\"ח",
+    "promotionupdatedate": "2026-12-16 09:50:00",
+    "promotionstartdate": "2026-12-06",
+    "promotionstarthour": "00:00:00",
+    "promotionenddate": "2027-01-02",
+    "promotionendhour": "23:59:00",
+    "rewardtype": "1",
+    "discounttype": "1",
+    "discountrate": "0.00",
+    "allowmultiplediscounts": "0",
+    "minqty": "1",
+    "maxqty": "0",
+    "discountedprice": "114.9",
+    "discountedpricepermida": "114.9",
+    "minnoofitemofered": "10",
+    "additionaliscoupon": "0",
+    "additionalgiftcount": "0",
+    "additionalistotal": "0",
+    "additionalisactive": "1",
+    "remarks": "וויסקי גק דניאלס ב-1"
+   },
+   "items": [
+    {
+     "itemcode": "5099873006498",
+     "isgiftitem": "0",
+     "itemtype": "1"
+    },
+    {
+     "itemcode": "5099873045367",
+     "isgiftitem": "0",
+     "itemtype": "1"
+    },
+    {
+     "itemcode": "5099873017647",
+     "isgiftitem": "0",
+     "itemtype": "1"
+    },
+    {
+     "itemcode": "5099873046968",
+     "isgiftitem": "0",
+     "itemtype": "1"
+    }
+   ],
+   "clubs": [
+    "0"
+   ]
+  },
+  {
+   "fields": {
+    "promotionid": "910371521",
+    "promotiondescription": "עוגיות דלי רמי לוי 2 יח' ב-25 ש\"ח",
+    "promotionupdatedate": "2026-12-14 11:21:00",
+    "promotionstartdate": "2026-02-16",
+    "promotionstarthour": "00:00:00",
+    "promotionenddate": "2026-12-31",
+    "promotionendhour": "23:59:00",
+    "rewardtype": "1",
+    "discounttype": "1",
+    "discountrate": "0.00",
+    "allowmultiplediscounts": "0",
+    "minqty": "2",
+    "maxqty": "4",
+    "discountedprice": "25",
+    "discountedpricepermida": "12.5",
+    "minnoofitemofered": "10",
+    "additionaliscoupon": "0",
+    "additionalgiftcount": "0",
+    "additionalistotal": "0",
+    "additionalisactive": "1",
+    "remarks": "עוגיות דלי רמי לוי 2"
+   },
+   "items": [
+    {
+     "itemcode": "7290119046409",
+     "isgiftitem": "0",
+     "itemtype": "1"
+    },
+    {
+     "itemcode": "7290115400915",
+     "isgiftitem": "0",
+     "itemtype": "1"
+    },
+    {
+     "itemcode": "7290119046300",
+     "isgiftitem": "0",
+     "itemtype": "1"
+    },
+    {
+     "itemcode": "7290115401158",
+     "isgiftitem": "0",
+     "itemtype": "1"
+    },
+    {
+     "itemcode": "7290010129430",
+     "isgiftitem": "0",
+     "itemtype": "1"
+    }
+   ],
+   "clubs": [
+    "0"
+   ]
+  },
+  {
+   "fields": {
+    "promotionid": "910371513",
+    "promotiondescription": "פסטרמה/סלמי רמי לוי ב-19.90 ש\"ח",
+    "promotionupdatedate": "2026-12-14 10:42:00",
+    "promotionstartdate": "2026-09-08",
+    "promotionstarthour": "00:00:00",
+    "promotionenddate": "2027-01-02",
+    "promotionendhour": "23:59:00",
+    "rewardtype": "1",
+    "discounttype": "1",
+    "discountrate": "0.00",
+    "allowmultiplediscounts": "0",
+    "minqty": "1",
+    "maxqty": "0",
+    "discountedprice": "19.9",
+    "discountedpricepermida": "19.9",
+    "minnoofitemofered": "10",
+    "additionaliscoupon": "0",
+    "additionalgiftcount": "0",
+    "additionalistotal": "0",
+    "additionalisactive": "1",
+    "remarks": "פסטרמה/סלמי רמי לוי"
+   },
+   "items": [
+    {
+     "itemcode": "7290012228315",
+     "isgiftitem": "0",
+     "itemtype": "1"
+    },
+    {
+     "itemcode": "7290012228292",
+     "isgiftitem": "0",
+     "itemtype": "1"
+    },
+    {
+     "itemcode": "7290012227240",
+     "isgiftitem": "0",
+     "itemtype": "1"
+    },
+    {
+     "itemcode": "7290012228285",
+     "isgiftitem": "0",
+     "itemtype": "1"
+    },
+    {
+     "itemcode": "7290109580333",
+     "isgiftitem": "0",
+     "itemtype": "1"
+    }
+   ],
+   "clubs": [
+    "0"
+   ]
+  },
+  {
+   "fields": {
+    "promotionid": "910371511",
+    "promotiondescription": "דגני בוקר רמי לוי 2 יח' ב-24 ש\"ח",
+    "promotionupdatedate": "2026-12-14 10:39:00",
+    "promotionstartdate": "2026-09-29",
+    "promotionstarthour": "00:00:00",
+    "promotionenddate": "2027-01-02",
+    "promotionendhour": "23:59:00",
+    "rewardtype": "1",
+    "discounttype": "1",
+    "discountrate": "0.00",
+    "allowmultiplediscounts": "0",
+    "minqty": "2",
+    "maxqty": "0",
+    "discountedprice": "24",
+    "discountedpricepermida": "12",
+    "minnoofitemofered": "10",
+    "additionaliscoupon": "0",
+    "additionalgiftcount": "0",
+    "additionalistotal": "0",
+    "additionalisactive": "1",
+    "remarks": "דגני בוקר רמי לוי 2"
+   },
+   "items": [
+    {
+     "itemcode": "7290119673407",
+     "isgiftitem": "0",
+     "itemtype": "1"
+    },
+    {
+     "itemcode": "7290119673421",
+     "isgiftitem": "0",
+     "itemtype": "1"
+    },
+    {
+     "itemcode": "7290123640150",
+     "isgiftitem": "0",
+     "itemtype": "1"
+    },
+    {
+     "itemcode": "7290119673414",
+     "isgiftitem": "0",
+     "itemtype": "1"
+    },
+    {
+     "itemcode": "7290123640051",
+     "isgiftitem": "0",
+     "itemtype": "1"
+    }
+   ],
+   "clubs": [
+    "0"
+   ]
+  },
+  {
+   "fields": {
+    "promotionid": "910371509",
+    "promotiondescription": "מרכך כביסה רמי לוי ב-14.90 ש\"ח",
+    "promotionupdatedate": "2026-12-14 10:36:00",
+    "promotionstartdate": "2026-10-05",
+    "promotionstarthour": "00:00:00",
+    "promotionenddate": "2027-01-02",
+    "promotionendhour": "23:59:00",
+    "rewardtype": "1",
+    "discounttype": "1",
+    "discountrate": "0.00",
+    "allowmultiplediscounts": "0",
+    "minqty": "1",
+    "maxqty": "0",
+    "discountedprice": "14.9",
+    "discountedpricepermida": "14.9",
+    "minnoofitemofered": "10",
+    "additionaliscoupon": "0",
+    "additionalgiftcount": "0",
+    "additionalistotal": "0",
+    "additionalisactive": "1",
+    "remarks": "מרכך כביסה רמי לוי ב"
+   },
+   "items": [
+    {
+     "itemcode": "7290015899246",
+     "isgiftitem": "0",
+     "itemtype": "1"
+    },
+    {
+     "itemcode": "7290016255744",
+     "isgiftitem": "0",
+     "itemtype": "1"
+    },
+    {
+     "itemcode": "7290016255737",
+     "isgiftitem": "0",
+     "itemtype": "1"
+    },
+    {
+     "itemcode": "7290015899260",
+     "isgiftitem": "0",
+     "itemtype": "1"
+    },
+    {
+     "itemcode": "7290015899253",
+     "isgiftitem": "0",
+     "itemtype": "1"
+    }
+   ],
+   "clubs": [
+    "0"
+   ]
+  },
+  {
+   "fields": {
+    "promotionid": "910371508",
+    "promotiondescription": "כפפות רמי לוי 2 יח' ב-30 ש\"ח",
+    "promotionupdatedate": "2026-12-14 10:33:00",
+    "promotionstartdate": "2026-10-05",
+    "promotionstarthour": "00:00:00",
+    "promotionenddate": "2027-01-02",
+    "promotionendhour": "23:59:00",
+    "rewardtype": "1",
+    "discounttype": "1",
+    "discountrate": "0.00",
+    "allowmultiplediscounts": "0",
+    "minqty": "2",
+    "maxqty": "0",
+    "discountedprice": "30",
+    "discountedpricepermida": "15",
+    "minnoofitemofered": "10",
+    "additionaliscoupon": "0",
+    "additionalgiftcount": "0",
+    "additionalistotal": "0",
+    "additionalisactive": "1",
+    "remarks": "כפפות רמי לוי 2 יח'"
+   },
+   "items": [
+    {
+     "itemcode": "7290113286559",
+     "isgiftitem": "0",
+     "itemtype": "1"
+    },
+    {
+     "itemcode": "7290108273793",
+     "isgiftitem": "0",
+     "itemtype": "1"
+    },
+    {
+     "itemcode": "7290101826514",
+     "isgiftitem": "0",
+     "itemtype": "1"
+    },
+    {
+     "itemcode": "7290101826545",
+     "isgiftitem": "0",
+     "itemtype": "1"
+    },
+    {
+     "itemcode": "7290101827450",
+     "isgiftitem": "0",
+     "itemtype": "1"
+    }
+   ],
+   "clubs": [
+    "0"
+   ]
+  }
+ ]
+}

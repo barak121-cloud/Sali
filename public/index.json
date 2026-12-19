@@ -1,0 +1,61 @@
+{
+ "v": 1,
+ "generatedAt": "2026-12-19T12:24:41+00:00",
+ "stores": [
+  {
+   "chainId": "rami-levy",
+   "chain": "רמי לוי",
+   "storeId": "039",
+   "ok": true,
+   "items": 15495,
+   "seconds": 7.1,
+   "sourceFile": "pricefull7290058140886-039-202612190531.xml",
+   "sourceAt": "2026-12-19T03:31:00+00:00",
+   "deltaError": "RuntimeError: no file downloaded (blocked, empty listing, or none published today)",
+   "promosRaw": 243,
+   "promos": 162,
+   "storeName": "מרלוג אינטרנט",
+   "tried": [
+    {
+     "storeId": "039",
+     "ok": true,
+     "sourceAt": "2026-12-19T03:31:00+00:00",
+     "items": 15495,
+     "error": null
+    }
+   ],
+   "stale": false,
+   "builtAt": "2026-12-19T12:24:41+00:00",
+   "updatedAt": "2026-12-19T03:31:00+00:00"
+  },
+  {
+   "chainId": "shufersal",
+   "chain": "שופרסל",
+   "storeId": "413",
+   "ok": true,
+   "items": 15676,
+   "seconds": 2.3,
+   "sourceFile": "PriceFull7290027600007-002-413-20261219-034000.xml",
+   "sourceAt": "2026-12-19T01:40:00+00:00",
+   "deltaFiles": [
+    "Price7290027600007-002-413-20261218-024000.xml"
+   ],
+   "deltaAt": "2026-12-18T00:40:00+00:00",
+   "promosRaw": 2333,
+   "promos": 419,
+   "storeName": "שופרסל ONLINE",
+   "tried": [
+    {
+     "storeId": "413",
+     "ok": true,
+     "sourceAt": "2026-12-19T01:40:00+00:00",
+     "items": 15676,
+     "error": null
+    }
+   ],
+   "stale": false,
+   "builtAt": "2026-12-19T12:24:41+00:00",
+   "updatedAt": "2026-12-19T01:40:00+00:00"
+  }
+ ]
+}
