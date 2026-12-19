@@ -1,0 +1,20 @@
+== price-feed
+2026-12-19T12:23:39Z workflow_dispatch completed/success 3881a8d id=50486937500
+2026-12-19T10:23:39Z workflow_dispatch completed/success 3881a8d id=50475902049
+2026-12-19T08:23:40Z workflow_dispatch completed/success 3881a8d id=50464945900
+== android-apk
+2026-12-15T06:55:43Z push completed/skipped 3881a8d id=49483422945
+2026-12-15T06:53:23Z push completed/success 0911390 id=49483085945
+2026-12-15T06:27:57Z workflow_dispatch completed/success ecbe5fc id=49479463116
+== app-update
+2026-12-15T06:53:23Z push completed/success 0911390 id=49483085942
+2026-12-14T19:52:44Z push completed/success ecbe5fc id=49377895042
+2026-12-14T17:13:16Z push completed/success fdfc64b id=49344867286
+== smoke
+2026-12-19T12:46:11Z schedule in_progress/ 3881a8d id=50489089275
+2026-12-19T12:24:46Z workflow_run completed/success 3881a8d id=50487040353
+2026-12-19T10:26:23Z workflow_run completed/success 3881a8d id=50476145886
+== ai-proxy
+2026-12-15T06:53:23Z push completed/success 0911390 id=49483085957
+2026-12-14T19:52:44Z push completed/success ecbe5fc id=49377894758
+2026-12-14T17:13:16Z push completed/success fdfc64b id=49344867326
