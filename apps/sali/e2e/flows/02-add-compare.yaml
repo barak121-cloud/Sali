@@ -10,7 +10,6 @@ appId: il.sali.app
       id: "add-type-0"
     timeout: 60000
 - takeScreenshot: 04-search-results
-- hideKeyboard
 - tapOn:
     id: "add-type-0"
 - tapOn: "ללא העדפת מותג"
@@ -25,11 +24,11 @@ appId: il.sali.app
       id: "add-type-0"
       text: ".*עגבני.*"
     timeout: 30000
-- hideKeyboard
 - tapOn:
     id: "add-type-0"
 - tapOn: "ללא העדפת מותג"
-# "סיום" closes the screen (Android's back would first only close the keyboard).
+# The list takes taps with the keyboard open, so the keyboard stays up (hideKeyboard on Android
+# presses back, which sometimes closed the screen). "סיום" sits above the keyboard.
 - tapOn: "סיום"
 - extendedWaitUntil:
     visible: "השוואה"
