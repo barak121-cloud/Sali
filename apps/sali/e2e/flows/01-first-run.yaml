@@ -2,6 +2,14 @@ appId: il.sali.app
 ---
 - launchApp:
     clearState: true
+# On the emulator's cellular network the app asks once about mobile data, as soon as it starts
+# collecting prices. Its timing varied and a late question covered the address fields, so wait
+# for it here (not every run gets it) and answer it before typing.
+- extendedWaitUntil:
+    visible: ".*עדכון בגלישה סלולרית.*"
+    timeout: 40000
+  optional: true
+- runFlow: ../subflows/dismiss.yaml
 # The first start of a release build on a cold emulator can be slow (passed in one run at 45 s,
 # failed in the next with no app change).
 # A dialog (mobile data, or Android's "isn't responding") can cover the screen; wait for either.
