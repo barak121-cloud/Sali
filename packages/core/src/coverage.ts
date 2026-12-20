@@ -26,8 +26,8 @@ export const coverageHelp: Record<string, { url: string; how: string }> = {
   shufersal: { url: "https://www.shufersal.co.il/online/he/", how: "באתר: \"זמינות משלוחים\" – יישוב, רחוב ומספר." },
   "rami-levy": { url: "https://www.rami-levy.co.il/he", how: "באתר: סמל המשאית ← \"בחירת מועד למשלוח\" – יישוב ורחוב." },
   victory: { url: "https://www.victoryonline.co.il/", how: "באתר: \"לאן שולחים?\" – כתובת מלאה." },
-  carrefour: { url: "https://www.carrefour.co.il/", how: "באתר: עמוד \"זמני ואזורי משלוח\" – מפת אזורים." },
-  "hazi-hinam": { url: "https://shop.hazi-hinam.co.il/", how: "באתר: \"מדיניות משלוחים\" – רשימת יישובים." },
+  carrefour: { url: "https://www.carrefour.co.il/", how: "באתר: החלון \"ברוכים הבאים\" – עיר או יישוב בלבד." },
+  "hazi-hinam": { url: "https://shop.hazi-hinam.co.il/", how: "סלי בודק לבד מול רשימת היישובים שהאתר מפרסם (רק העיר, בלי לשלוח אותה)." },
 };
 
 /** A short hash of the address (FNV-1a), so the saved answers never hold the address itself. */
@@ -61,4 +61,26 @@ export function setCoverage(state: CoverageState | null, a: DeliveryAddress, cha
 }
 
 export const coverageLabel = (c: ChainCoverage): string =>
-  c.status === "yes" ? (c.level === "user" ? "מגיע (אישרת)" : "מגיע") : c.status === "no" ? "לא מגיע" : "לא נבדק";
+  c.status === "yes"
+    ? c.level === "user" ? "מגיע (אישרת)" : c.level === "city" ? "מגיע לעיר" : "מגיע"
+    : c.status === "no" ? (c.level === "city" ? "לא מגיע לעיר" : "לא מגיע") : "לא נבדק";
+
+/** City names compared without quotes, hyphens, spaces or the "-יפו" style suffix ("תל אביב-יפו" = "תל אביב"). */
+export const normalizeCity = (s: string): string =>
+  String(s || "").replace(/["'״׳`]/g, "").replace(/[-–־]\s*יפו$/, "").replace(/[\s\-–־]+/g, "").trim();
+
+/**
+ * A chain that publishes its delivery settlements (Hazi Hinam: getCities, checked 2026-12-20):
+ * the list comes to the phone and is compared here, so nothing about the user leaves the phone.
+ * A list too short to be the real one gives no answer.
+ */
+export function coverageFromCityList(city: string, cities: string[]): CoverageStatus {
+  if (!city || cities.length < 20) return "unknown";
+  const want = normalizeCity(city);
+  return cities.some((c) => normalizeCity(c) === want) ? "yes" : "no";
+}
+
+/** Chains whose delivery settlements list Sali reads by itself (no address sent). */
+export const cityListSource: Record<string, string> = {
+  "hazi-hinam": "https://shop.hazi-hinam.co.il/proxy/api/distribution/getCities",
+};

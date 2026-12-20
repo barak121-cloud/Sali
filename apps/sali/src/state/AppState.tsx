@@ -24,6 +24,9 @@ import {
   type DeliveryAddress,
   type CoverageState,
   type CoverageStatus,
+  type CoverageLevel,
+  cityListSource,
+  coverageFromCityList,
   coverageOf,
   setCoverage,
   quoteFreshSplit,
@@ -94,7 +97,7 @@ interface AppState {
   setMyStore: (s: MyStore | null) => void;
   /** Which chains deliver to the saved address (COV-3); "no" leaves the comparison. */
   coverage: CoverageState | null;
-  setChainCoverage: (chainId: string, status: CoverageStatus) => void;
+  setChainCoverage: (chainId: string, status: CoverageStatus, level?: CoverageLevel) => void;
   /** Delivery address, on this phone only (null = not set). */
   address: DeliveryAddress | null;
   setAddress: (a: DeliveryAddress | null) => void;
@@ -310,6 +313,7 @@ export function AppStateProvider({ children }: { children: React.ReactNode }) {
 
   const [address, setAddressState] = useState<DeliveryAddress | null>(null);
   const [coverage, setCoverageState] = useState<CoverageState | null>(null);
+  const [coverageLoaded, setCoverageLoaded] = useState(false);
   const [myStore, setMyStoreState] = useState<MyStore | null>(null);
   useEffect(() => {
     void readJson<MyStore | null>(kv, MY_STORE_KEY, null).then(setMyStoreState, () => {});
@@ -320,19 +324,47 @@ export function AppStateProvider({ children }: { children: React.ReactNode }) {
     else void kv.remove(MY_STORE_KEY);
   }, []);
   useEffect(() => {
-    void readJson<CoverageState | null>(kv, "coverage.v1", null).then(setCoverageState, () => {});
+    void readJson<CoverageState | null>(kv, "coverage.v1", null).then(
+      (v) => {
+        setCoverageState(v);
+        setCoverageLoaded(true);
+      },
+      () => setCoverageLoaded(true),
+    );
   }, []);
   const addressRef = useRef<DeliveryAddress | null>(null);
   addressRef.current = address;
-  const setChainCoverage = useCallback((chainId: string, status: CoverageStatus) => {
+  const setChainCoverage = useCallback((chainId: string, status: CoverageStatus, level: CoverageLevel = "user") => {
     const a = addressRef.current;
     if (!a) return;
     setCoverageState((prev) => {
-      const next = setCoverage(prev, a, chainId, status, "user");
+      const next = setCoverage(prev, a, chainId, status, level);
       void writeJson(kv, "coverage.v1", next);
       return next;
     });
   }, []);
+  // Chains that publish their delivery settlements: the list comes to the phone and the city is
+  // compared here (nothing about the user is sent). Once per address and chain, until the answer
+  // expires; a failed download simply leaves "not checked".
+  useEffect(() => {
+    if (!address?.city || !coverageLoaded) return;
+    for (const [chainId, url] of Object.entries(cityListSource)) {
+      if (coverageOf(coverage, chainId, address).status !== "unknown") continue;
+      const ctl = new AbortController();
+      const timer = setTimeout(() => ctl.abort(), 15_000);
+      void fetch(url, { signal: ctl.signal, headers: { accept: "application/json" }, credentials: "omit" })
+        .then((r) => (r.ok ? r.json() : null))
+        .then((j: any) => {
+          const cities: string[] = (j?.Results?.Cities ?? []).map((x: any) => String(x?.Name ?? "")).filter(Boolean);
+          const st = coverageFromCityList(address.city, cities);
+          if (st !== "unknown") setChainCoverage(chainId, st, "city");
+        })
+        .catch(() => {})
+        .finally(() => clearTimeout(timer));
+    }
+    // Only when the address changes or the saved answers are first read.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [address, coverageLoaded]);
   const setAddress = useCallback((a: DeliveryAddress | null) => {
     setAddressState(a);
     if (a) void writeJson(kv, ADDRESS_KEY, a);

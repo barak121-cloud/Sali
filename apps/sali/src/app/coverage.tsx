@@ -1,4 +1,5 @@
-// COV-3: which chains deliver to the saved address. Until each site is checked automatically,
+// COV-3: which chains deliver to the saved address. Hazi Hinam is checked by itself from its
+// published settlements list (city only, nothing sent). For the others, until each site is checked automatically,
 // the user confirms once per chain; the answers stay on this phone and expire after 30 days
 // or when the address changes.
 import React from "react";
