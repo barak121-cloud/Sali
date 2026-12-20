@@ -23,7 +23,12 @@ async function post(label: string, body: unknown, turn: string): Promise<any> {
   } catch {
     /* not JSON */
   }
-  const err = j?.error ? (typeof j.error === "string" ? j.error : `${j.error.type}: ${j.error.message}`) : "";
+  // The proxy wraps Anthropic's errors: {error:"upstream", status, type, message} (no request data).
+  const err = j?.error
+    ? typeof j.error === "string"
+      ? [j.error, j.status, j.type, j.message].filter(Boolean).join(" ").slice(0, 300)
+      : `${j.error.type}: ${j.error.message}`
+    : "";
   console.log(`${label}: HTTP ${r.status} in ${Date.now() - t} ms${err ? ` · ${err}` : ""}${j?.stop_reason ? ` · stop ${j.stop_reason}` : ""}`);
   if (!r.ok) failed = true;
   return r.ok ? j : null;

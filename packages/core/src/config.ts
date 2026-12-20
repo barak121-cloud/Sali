@@ -41,4 +41,5 @@ export const chainSites: Record<string, string> = {
   "rami-levy": "https://www.rami-levy.co.il/he",
   shufersal: "https://www.shufersal.co.il/online/he/",
   carrefour: "https://www.carrefour.co.il/",
+  victory: "https://www.victoryonline.co.il/",
 };

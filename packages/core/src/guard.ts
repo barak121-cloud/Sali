@@ -6,6 +6,7 @@ export const chainHosts: Record<string, string[]> = {
   "rami-levy": ["rami-levy.co.il", "www.rami-levy.co.il", "api-prod.rami-levy.co.il"],
   shufersal: ["shufersal.co.il", "www.shufersal.co.il"],
   carrefour: ["carrefour.co.il", "www.carrefour.co.il"],
+  victory: ["victoryonline.co.il", "www.victoryonline.co.il", "api.victoryonline.co.il"],
 };
 
 export const BLOCKED_PATH = /(checkout|payment|\/pay(\/|$|\?)|order[-_/]?(confirm|summary|complete|submit)|place[-_]?order|thank[-_]?you|credit|wallet|\/account\/(edit|delete|password|address)|register|signup|terms)/i;
