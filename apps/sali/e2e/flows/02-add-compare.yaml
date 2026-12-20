@@ -19,13 +19,11 @@ appId: il.sali.app
     id: "add-search"
 - eraseText: 10
 - inputText: "עגבניות"
-# Wait until the milk results are gone and the new ones are in.
-- extendedWaitUntil:
-    notVisible: ".*חלב.*"
-    timeout: 30000
+# Wait until the first result is a tomato type (not the milk results from before).
 - extendedWaitUntil:
     visible:
       id: "add-type-0"
+      text: ".*עגבני.*"
     timeout: 30000
 - hideKeyboard
 - tapOn:
