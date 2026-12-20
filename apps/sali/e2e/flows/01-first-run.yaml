@@ -7,7 +7,7 @@ appId: il.sali.app
 # for it here (not every run gets it) and answer it before typing.
 - extendedWaitUntil:
     visible: ".*עדכון בגלישה סלולרית.*"
-    timeout: 40000
+    timeout: 15000
     optional: true
 - runFlow: ../subflows/dismiss.yaml
 # The first start of a release build on a cold emulator can be slow (passed in one run at 45 s,
@@ -25,9 +25,11 @@ appId: il.sali.app
 - tapOn:
     id: "address-city"
 - inputText: "לוד"
+- runFlow: ../subflows/dismiss.yaml
 - tapOn:
     id: "address-street"
 - inputText: "הרצל"
+- runFlow: ../subflows/dismiss.yaml
 - tapOn:
     id: "address-number"
 - inputText: "5"

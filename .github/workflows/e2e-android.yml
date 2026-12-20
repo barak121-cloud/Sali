@@ -86,6 +86,12 @@ jobs:
           emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim
           script: |
             adb install -r apps/sali/android/app/build/outputs/apk/release/app-release.apk
+            # Wi-Fi only, like the phone at home: on the emulator's cellular network the app's
+            # one-time mobile-data question popped up at a random moment and covered the screen.
+            adb shell svc wifi enable
+            adb shell svc data disable
+            sleep 8
+            adb shell "dumpsys connectivity | grep -m1 -oE 'Active default network: [0-9]+|type: WIFI|type: MOBILE'" || true
             mkdir -p e2e-screens
             cd e2e-screens && maestro test ../apps/sali/e2e --format junit --output ../e2e-report.xml -e CODE="$CODE" || echo "MAESTRO_FAILED=1" >> "$GITHUB_ENV"
             adb logcat -d -s ReactNativeJS:V AndroidRuntime:E > e2e-logcat.txt || true
