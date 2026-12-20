@@ -331,3 +331,75 @@ test("carrefour: needs a delivery city before a visitor can fill; a refusal stop
   assert.match(r.done.error, /refused 403/);
   assert.equal(r.items.length, 1, "stops at the first refusal");
 });
+
+// ---- Victory: the site's API with its own cart session; quantities are set, weighed in 500 g steps.
+function viSandbox(opts: { cart?: any[]; hits?: Record<string, any[]>; sid?: string | null; address?: boolean; status?: number }) {
+  const calls: { url: string; method: string; body?: any; headers?: any }[] = [];
+  let cart = [...(opts.cart ?? [])];
+  const { ctx, posted } = sandbox(async (url, o) => {
+    calls.push({ url, method: o?.method ?? "GET", body: o?.body ? JSON.parse(o.body) : undefined, headers: o?.headers });
+    const status = opts.status ?? 200;
+    let data: any = {};
+    if (url.includes("/api/web/search?")) {
+      const q = decodeURIComponent(url.split("q=")[1].split("&")[0]);
+      data = { hits: opts.hits?.[q] ?? [] };
+    } else if (url.endsWith("/api/web/cart")) {
+      if (o?.method === "PUT") {
+        for (const l of JSON.parse(o.body)) {
+          const k = cart.findIndex((x) => x.id === l.id);
+          if (l.quantity <= 0) { if (k >= 0) cart.splice(k, 1); }
+          else if (k >= 0) cart[k] = { ...cart[k], quantity: l.quantity };
+          else cart.push({ id: l.id, quantity: l.quantity, isWeight: l.id === "742", name: "x" });
+        }
+      }
+      data = { items: cart, productsTotal: 33.9, total: 69.8 };
+    }
+    return { ok: status < 400, status, json: async () => ({ status: "ok", data }) };
+  });
+  const store: Record<string, string> = {};
+  if (opts.sid !== null) store["cart-session-id"] = opts.sid ?? "sess-1";
+  if (opts.address !== false) store.shipping = "{}";
+  ctx.localStorage = { getItem: (k: string) => store[k] ?? null };
+  ctx.Event = function (this: any, t: string) { this.type = t; };
+  ctx.document = { dispatchEvent: () => true, querySelector: () => null };
+  ctx.window.dispatchEvent = () => true;
+  vm.runInContext(adapterFor("victory")!, ctx);
+  const run = async (op: string, args: any = {}) => {
+    const id = Math.floor(Math.random() * 1e9);
+    ctx.window.__sali.cmd({ id, op, args });
+    for (let i = 0; i < 400 && !posted.some((m) => m.id === id && (m.type === "result" || m.type === "error")); i++) await new Promise((r) => setImmediate(r));
+    return { done: posted.find((m) => m.id === id && (m.type === "result" || m.type === "error")), items: posted.filter((m) => m.id === id && m.type === "item") };
+  };
+  return { run, calls, cart: () => cart };
+}
+const viHit = (id: string, sku: string, extra: any = {}) => ({ id, sku, name: "x", price: 4.9, inStock: true, isWeight: false, ...extra });
+
+test("victory: sets quantities on the site's cart with its session; produce counts in 500 g steps", async () => {
+  const t = viSandbox({
+    cart: [{ id: "4933", quantity: 1, isWeight: false, name: "במבה" }],
+    hits: { "7290004127077": [viHit("7320", "7290004127077")], "7290000066318": [viHit("4933", "7290000066318")], "7290000002036": [], "2036": [viHit("742", "2036", { isWeight: true })] },
+  });
+  const r = await t.run("fill", { items: [
+    { id: "c", code: "7290004127077", qty: 2, name: "קוטג" },
+    { id: "b", code: "7290000066318", qty: 1, name: "במבה" },
+    { id: "t", code: "7290000002036", qty: 1.5, name: "עגבנייה" },
+  ] });
+  assert.deepEqual(r.items.map((m: any) => m.status), ["added", "already", "added"]);
+  const puts = t.calls.filter((c) => c.method === "PUT");
+  assert.deepEqual(puts.map((p) => p.body), [[{ id: "7320", quantity: 2 }], [{ id: "742", quantity: 3 }]]);
+  assert.ok(t.calls.every((c) => c.url.startsWith("https://api.victoryonline.co.il/api/web/")));
+  assert.ok(t.calls.filter((c) => c.url.endsWith("/cart")).every((c) => c.headers["Cart-Session-Id"] === "sess-1"));
+  assert.deepEqual((await t.run("readCart")).done.result, { total: 69.8, subtotal: 33.9, count: 3 });
+});
+
+test("victory: no address on the site → cannot fill yet; a refusal stops the run; 0 removes a line", async () => {
+  const none = viSandbox({ sid: null, address: false });
+  assert.deepEqual((await none.run("loginState")).done.result, { loggedIn: false, ready: true, canFill: false, needs: "address" });
+  assert.equal((await none.run("fill", { items: [{ id: "a", code: "1", qty: 1 }] })).done.error, "not-ready");
+  const refused = viSandbox({ status: 429 });
+  assert.match((await refused.run("fill", { items: [{ id: "a", code: "1", qty: 1 }] })).done.error, /refused 429/);
+  const t = viSandbox({ cart: [{ id: "4933", quantity: 1, isWeight: false, name: "במבה" }] });
+  const r = await t.run("removeOne", { productCode: "4933" });
+  assert.deepEqual(r.done.result, { ok: true });
+  assert.equal(t.cart().length, 0);
+});

@@ -55,6 +55,11 @@ export function unavailableText(reason: string, detail = ""): string {
   if (reason === "no-code") return "הבוט צריך קוד חיבור. מזינים אותו בהגדרות, בשדה \"קוד חיבור (מחירים ובוט)\".";
   if (reason === "bad-code") return "קוד החיבור שגוי. בודקים אותו בהגדרות.";
   if (reason === "no-key") return "הבוט עוד לא הוגדר בשרת.";
+  // Anthropic's own account answers (seen live on 2026-12-20): say what to do, in Hebrew.
+  if (reason === "status-502" && /credit balance/i.test(detail ?? ""))
+    return "הבוט לא זמין: נגמרה היתרה בחשבון ה-API של Anthropic. מוסיפים קרדיט ב-console.anthropic.com, בעמוד Plans & Billing, והבוט חוזר לעבוד מיד. כל השאר באפליקציה עובד.";
+  if (reason === "status-502" && /(authentication|invalid x-api-key|permission)/i.test(detail ?? ""))
+    return "הבוט לא זמין: מפתח ה-API בשרת לא תקין. צריך לעדכן אותו בהגדרות ה-Worker ב-Cloudflare. כל השאר באפליקציה עובד.";
   if (reason === "status-502") return `שירות הבינה המלאכותית החזיר שגיאה${detail ? ` (${detail})` : ""}. כל השאר באפליקציה עובד; אפשר לנסות שוב.`;
   if (reason === "cap") return "הגעת לתקרת ההודעות להיום. אפשר להמשיך מחר, וכל השאר באפליקציה עובד.";
   if (reason === "network") return "אין חיבור לשרת כרגע. כל השאר באפליקציה עובד; אפשר לנסות שוב.";

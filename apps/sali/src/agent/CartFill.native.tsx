@@ -141,7 +141,7 @@ export default function CartFill({ chainId, splitPart = false, saveOnly = false,
       const loggedIn = r?.result?.loggedIn === true;
       // Some sites (Carrefour) keep a visitor's cart once a delivery city is chosen.
       const canFill = loggedIn || r?.result?.canFill === true;
-      setNeedsArea(r?.result?.needs === "area");
+      setNeedsArea(r?.result?.needs === "area" || r?.result?.needs === "address");
       add(`אתר נטען (${m.version}) · מחובר: ${loggedIn ? "כן" : r?.result?.loggedIn === false ? "לא" : "לא ברור"}${!loggedIn && canFill ? " · אפשר למלא כאורח" : ""}${r?.error ? ` · ${r.error}` : ""}`);
       setPhase((p) => (p === "loading" || p === "login" ? (canFill ? "ready" : "login") : p));
       return;
@@ -413,7 +413,7 @@ export default function CartFill({ chainId, splitPart = false, saveOnly = false,
             {phase === "loading"
               ? "פותח את האתר…"
               : needsArea
-                ? "בחרו באתר את עיר המשלוח (בחלון \"ברוכים הבאים\" או בסמל המשלוח), עברו עמוד אחד ולחצו על התחלה. אפשר גם להתחבר."
+                ? "קבעו באתר לאן שולחים (עיר או כתובת, בחלון שהאתר פותח או בסמל המשלוח), עברו עמוד אחד ולחצו על התחלה. אפשר גם להתחבר."
                 : "התחברו לאתר בחלון למטה. אחרי ההתחברות, עברו עמוד אחד באתר ולחצו על התחלה."}
           </T>
         )}
