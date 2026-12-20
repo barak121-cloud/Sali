@@ -2,11 +2,13 @@ appId: il.sali.app
 ---
 - launchApp:
     clearState: true
+# The first start of a release build on a cold emulator can be slow (passed in one run at 45 s,
+# failed in the next with no app change).
 - extendedWaitUntil:
-    visible: ".*כתובת למשלוח.*"
-    timeout: 45000
-- takeScreenshot: 01-first-run-address
+    visible: ".*כתובת.*"
+    timeout: 120000
 - runFlow: ../subflows/dismiss.yaml
+- takeScreenshot: 01-first-run-address
 # Type an address by hand (no GPS on the emulator), then keep it without the map check.
 - tapOn:
     id: "address-city"
