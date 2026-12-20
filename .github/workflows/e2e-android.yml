@@ -37,6 +37,15 @@ jobs:
 
       - run: npm ci
 
+      - name: Install Maestro
+        run: |
+          curl -fsSL "https://get.maestro.mobile.dev" | bash
+          echo "$HOME/.maestro/bin" >> "$GITHUB_PATH"
+
+      # A flow with a syntax error fails here in seconds, not after the 10-minute build.
+      - name: Check flow syntax
+        run: maestro check-syntax apps/sali/e2e/flows/*.yaml apps/sali/e2e/subflows/*.yaml
+
       - name: Test build config (no OTA updates)
         working-directory: apps/sali
         run: node scripts/e2e-config.js
@@ -63,11 +72,6 @@ jobs:
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
           sudo udevadm control --reload-rules
           sudo udevadm trigger --name-match=kvm
-
-      - name: Install Maestro
-        run: |
-          curl -fsSL "https://get.maestro.mobile.dev" | bash
-          echo "$HOME/.maestro/bin" >> "$GITHUB_PATH"
 
       - name: Run on the emulator
         uses: reactivecircus/android-emulator-runner@v2

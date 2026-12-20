@@ -8,7 +8,7 @@ appId: il.sali.app
 - extendedWaitUntil:
     visible: ".*עדכון בגלישה סלולרית.*"
     timeout: 40000
-  optional: true
+    optional: true
 - runFlow: ../subflows/dismiss.yaml
 # The first start of a release build on a cold emulator can be slow (passed in one run at 45 s,
 # failed in the next with no app change).
