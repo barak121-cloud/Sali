@@ -13,5 +13,13 @@ appId: il.sali.app
 - takeScreenshot: 08-chat-keyboard-open
 - assertVisible: "בדיקת מקלדת 123"
 - assertVisible: "שליחה"
+# Tap "שליחה" with the keyboard still open: if the keyboard covered the button, the tap would land
+# on the keyboard and nothing would be sent. With no connection code yet, the answer asks for one
+# (no network call).
+- tapOn: "שליחה"
+- extendedWaitUntil:
+    visible: ".*הבוט צריך קוד חיבור.*"
+    timeout: 15000
+- takeScreenshot: 08b-chat-sent
 - hideKeyboard
 - back
