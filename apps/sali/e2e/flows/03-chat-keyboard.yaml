@@ -1,0 +1,17 @@
+appId: il.sali.app
+---
+- runFlow: ../subflows/dismiss.yaml
+- tapOn: "העוזר של סלי"
+- extendedWaitUntil:
+    visible:
+      id: "chat-input"
+    timeout: 20000
+- tapOn:
+    id: "chat-input"
+- inputText: "בדיקת מקלדת 123"
+# The keyboard is open here: the screenshot must show the text box and what was typed above it.
+- takeScreenshot: 08-chat-keyboard-open
+- assertVisible: "בדיקת מקלדת 123"
+- assertVisible: "שליחה"
+- hideKeyboard
+- back

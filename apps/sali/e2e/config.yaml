@@ -1,0 +1,11 @@
+# Maestro suite: the flows run in this order on one fresh install.
+flows:
+  - "flows/*"
+executionOrder:
+  continueOnFailure: true
+  flowsOrder:
+    - 01-first-run
+    - 02-add-compare
+    - 03-chat-keyboard
+    - 04-settings
+    - 05-bot-live

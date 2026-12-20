@@ -1,0 +1,30 @@
+appId: il.sali.app
+---
+- runFlow: ../subflows/dismiss.yaml
+- tapOn: "הוספת פריט"
+- tapOn:
+    id: "add-search"
+- inputText: "חלב"
+- extendedWaitUntil:
+    visible:
+      id: "add-type-0"
+    timeout: 60000
+- takeScreenshot: 04-search-results
+- tapOn:
+    id: "add-type-0"
+- tapOn: "ללא העדפת מותג"
+- back
+- extendedWaitUntil:
+    visible: "השוואה"
+    timeout: 30000
+- takeScreenshot: 05-basket-one-item
+- tapOn: "השוואה"
+- extendedWaitUntil:
+    visible: ".*פריטים.*"
+    timeout: 30000
+- takeScreenshot: 06-results
+- scrollUntilVisible:
+    element: ".*סל מפוצל.*"
+    timeout: 20000
+- takeScreenshot: 07-split-card
+- back

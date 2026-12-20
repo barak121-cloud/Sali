@@ -1,0 +1,105 @@
+name: e2e-android
+
+# Sali on a virtual Android phone: a release build for x86_64 (OTA updates off), installed on an
+# emulator, then the Maestro flows in apps/sali/e2e. Screenshots are uploaded as "e2e-screens".
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - "apps/sali/**"
+      - "packages/**"
+      - ".github/workflows/e2e-android.yml"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: e2e-android
+  cancel-in-progress: true
+
+jobs:
+  e2e:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+
+      - run: npm ci
+
+      - name: Test build config (no OTA updates)
+        working-directory: apps/sali
+        run: node scripts/e2e-config.js
+
+      - name: Native project
+        working-directory: apps/sali
+        run: npx expo prebuild -p android --no-install
+
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.gradle/caches
+            ~/.gradle/wrapper
+          key: gradle-${{ hashFiles('apps/sali/package.json', 'package-lock.json') }}
+
+      - name: Release build (x86_64)
+        working-directory: apps/sali/android
+        env:
+          NODE_ENV: production
+        run: ./gradlew assembleRelease -PreactNativeArchitectures=x86_64 --no-daemon -q
+
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+
+      - name: Install Maestro
+        run: |
+          curl -fsSL "https://get.maestro.mobile.dev" | bash
+          echo "$HOME/.maestro/bin" >> "$GITHUB_PATH"
+
+      - name: Run on the emulator
+        uses: reactivecircus/android-emulator-runner@v2
+        env:
+          CODE: ${{ secrets.SALI_CONNECTION_CODE }}
+        with:
+          api-level: 34
+          arch: x86_64
+          target: google_apis
+          profile: pixel_6
+          disable-animations: true
+          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim
+          script: |
+            adb install -r apps/sali/android/app/build/outputs/apk/release/app-release.apk
+            mkdir -p e2e-screens
+            cd e2e-screens && maestro test ../apps/sali/e2e --format junit --output ../e2e-report.xml -e CODE="$CODE" || echo "MAESTRO_FAILED=1" >> "$GITHUB_ENV"
+            adb logcat -d -s ReactNativeJS:V AndroidRuntime:E > e2e-logcat.txt || true
+
+      # Only the screenshots, the report and the app's JS log: Maestro's own debug folder
+      # would hold the typed connection code, so it is never uploaded.
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: e2e-screens
+          path: |
+            e2e-screens/*.png
+            e2e-report.xml
+            e2e-logcat.txt
+          if-no-files-found: warn
+
+      - name: Result
+        if: always()
+        run: |
+          if [ -f e2e-report.xml ]; then grep -oE '<testcase[^>]*name="[^"]*"|<failure[^>]*message="[^"]*"' e2e-report.xml | sed 's/<testcase.*name=/flow: /; s/<failure.*message=/  FAILED: /' | tee -a "$GITHUB_STEP_SUMMARY"; fi
+          if [ "${MAESTRO_FAILED:-0}" = "1" ]; then exit 1; fi

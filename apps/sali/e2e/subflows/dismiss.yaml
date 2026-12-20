@@ -1,0 +1,8 @@
+# Dialogs that may appear at any time on a fresh install.
+appId: il.sali.app
+---
+- runFlow:
+    when:
+      visible: ".*עדכון בגלישה סלולרית.*"
+    commands:
+      - tapOn: "גם בסלולר"

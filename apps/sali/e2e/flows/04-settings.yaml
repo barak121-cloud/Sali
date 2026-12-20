@@ -1,0 +1,19 @@
+appId: il.sali.app
+---
+- runFlow: ../subflows/dismiss.yaml
+- tapOn: "הגדרות"
+- extendedWaitUntil:
+    visible: ".*כתובת למשלוח.*"
+    timeout: 20000
+- takeScreenshot: 09-settings-top
+- tapOn: "אילו רשתות מגיעות"
+- extendedWaitUntil:
+    visible: ".*לכתובת.*"
+    timeout: 20000
+- takeScreenshot: 10-coverage
+- back
+- scrollUntilVisible:
+    element: ".*יומן תקלות.*"
+    timeout: 20000
+- takeScreenshot: 11-settings-log
+- back

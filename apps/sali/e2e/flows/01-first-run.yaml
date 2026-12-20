@@ -1,0 +1,29 @@
+appId: il.sali.app
+---
+- launchApp:
+    clearState: true
+- extendedWaitUntil:
+    visible: ".*כתובת למשלוח.*"
+    timeout: 45000
+- takeScreenshot: 01-first-run-address
+- runFlow: ../subflows/dismiss.yaml
+# Type an address by hand (no GPS on the emulator), then keep it without the map check.
+- tapOn:
+    id: "address-city"
+- inputText: "לוד"
+- tapOn:
+    id: "address-street"
+- inputText: "הרצל"
+- tapOn:
+    id: "address-number"
+- inputText: "5"
+- takeScreenshot: 02-address-typed-keyboard
+- hideKeyboard
+- scrollUntilVisible:
+    element: "שמירה בלי בדיקה במפה"
+- tapOn: "שמירה בלי בדיקה במפה"
+- extendedWaitUntil:
+    visible: ".*הסל.*"
+    timeout: 20000
+- runFlow: ../subflows/dismiss.yaml
+- takeScreenshot: 03-basket-empty

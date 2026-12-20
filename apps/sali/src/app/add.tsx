@@ -57,6 +57,7 @@ export default function AddScreen() {
         }}
       >
         <Pressable
+          testID={`add-type-${index}`}
           onPress={() => setOpen(expanded ? null : t.sig)}
           style={{ flexDirection: "row", alignItems: "center", gap: space.m, paddingHorizontal: space.l, paddingVertical: space.m }}
         >
@@ -127,6 +128,7 @@ export default function AddScreen() {
               setOpen(null);
             }}
             placeholder="מה להוסיף? למשל חלב, או ברקוד"
+            testID="add-search"
             placeholderTextColor={c.textSecondary}
             returnKeyType="search"
             style={[type.body, { flex: 1, color: c.textPrimary, textAlign: "right", writingDirection: "rtl" }, webNoOutline]}

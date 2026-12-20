@@ -366,6 +366,7 @@ export default function Chat() {
           onChangeText={setText}
           onSubmitEditing={() => void send()}
           placeholder="מה לעשות?"
+          testID="chat-input"
           placeholderTextColor={c.textSecondary}
           multiline
           style={[type.body, { flex: 1, maxHeight: 120, color: c.textPrimary, backgroundColor: c.bgSurface, borderRadius: 18, paddingHorizontal: space.m, paddingVertical: space.s, textAlign: "right", writingDirection: "rtl" }, webNoOutline]}

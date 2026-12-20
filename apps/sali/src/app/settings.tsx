@@ -1,5 +1,5 @@
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import { Platform, ScrollView, Switch, TextInput, View } from "react-native";
 import { router } from "expo-router";
 import Constants from "expo-constants";
@@ -55,6 +55,21 @@ export default function SettingsScreen() {
     return onLogChange(load);
   }, []);
   const [codeDraft, setCodeDraft] = useState<string | null>(null);
+  // The typed code is saved when the field loses focus, and also when leaving the screen with
+  // the keyboard still open (back closes the keyboard without a blur on Android).
+  const codeDraftRef = useRef<string | null>(null);
+  const saveCodeDraft = () => {
+    if (codeDraftRef.current !== null) setUploadCode(codeDraftRef.current);
+    codeDraftRef.current = null;
+    setCodeDraft(null);
+  };
+  useEffect(
+    () => () => {
+      if (codeDraftRef.current !== null) setUploadCode(codeDraftRef.current);
+    },
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [],
+  );
   const [updateMsg, setUpdateMsg] = useState<string>();
 
   return (
@@ -168,13 +183,17 @@ export default function SettingsScreen() {
                 <T style={{ flex: 1 }}>קוד חיבור (מחירים ובוט)</T>
                 <TextInput
                   value={codeDraft ?? uploadCode}
-                  onChangeText={setCodeDraft}
-                  onEndEditing={() => { if (codeDraft !== null) setUploadCode(codeDraft); setCodeDraft(null); }}
-                  onBlur={() => { if (codeDraft !== null) setUploadCode(codeDraft); setCodeDraft(null); }}
+                  onChangeText={(v) => {
+                    setCodeDraft(v);
+                    codeDraftRef.current = v;
+                  }}
+                  onEndEditing={saveCodeDraft}
+                  onBlur={saveCodeDraft}
                   secureTextEntry
                   autoCapitalize="none"
                   autoCorrect={false}
                   placeholder="לא הוגדר"
+                  testID="settings-code"
                   placeholderTextColor={c.textSecondary}
                   style={[type.body, { color: c.tint, width: 150, textAlign: "left", writingDirection: "ltr" }, webNoOutline]}
                 />

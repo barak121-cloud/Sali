@@ -1,0 +1,29 @@
+# The assistant end to end, with the real connection code (only when the secret exists).
+appId: il.sali.app
+---
+- runFlow:
+    when:
+      true: ${CODE && CODE.length > 0}
+    commands:
+      - runFlow: ../subflows/dismiss.yaml
+      - tapOn: "הגדרות"
+      - scrollUntilVisible:
+          element:
+            id: "settings-code"
+          timeout: 20000
+      - tapOn:
+          id: "settings-code"
+      - inputText: ${CODE}
+      - hideKeyboard
+      - back
+      - tapOn: "העוזר של סלי"
+      - tapOn:
+          id: "chat-input"
+      - inputText: "מה יש בסל שלי?"
+      - tapOn: "שליחה"
+      - extendedWaitUntil:
+          notVisible: "חושב…"
+          timeout: 90000
+      - takeScreenshot: 12-bot-answer
+      - assertNotVisible: ".*הבוט לא זמין.*"
+      - assertNotVisible: ".*קוד החיבור שגוי.*"

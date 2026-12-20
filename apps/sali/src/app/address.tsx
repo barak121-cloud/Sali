@@ -14,7 +14,7 @@ import { Banner, Card, PrimaryButton, Separator, T, TextButton } from "@/compone
 import { space, type, useColors, webNoOutline } from "@/theme";
 import { KeyboardScreen } from "@/components/KeyboardScreen";
 
-function Field(props: { label: string; value: string; onChange: (v: string) => void; placeholder?: string; width?: number }) {
+function Field(props: { label: string; value: string; onChange: (v: string) => void; placeholder?: string; width?: number; testID?: string }) {
   const c = useColors();
   return (
     <View style={{ flexDirection: "row", alignItems: "center", minHeight: 48, paddingHorizontal: space.l, gap: space.m }}>
@@ -23,6 +23,7 @@ function Field(props: { label: string; value: string; onChange: (v: string) => v
         value={props.value}
         onChangeText={props.onChange}
         placeholder={props.placeholder}
+        testID={props.testID}
         placeholderTextColor={c.textSecondary}
         autoCorrect={false}
         maxLength={60}
@@ -126,11 +127,11 @@ export default function AddressScreen() {
         {error && <Banner tone="warning">{error}</Banner>}
 
         <Card>
-          <Field label="עיר" value={draft.city} onChange={(v) => set({ city: v })} placeholder="לוד" />
+          <Field label="עיר" value={draft.city} onChange={(v) => set({ city: v })} placeholder="לוד" testID="address-city" />
           <Separator />
-          <Field label="רחוב" value={draft.street} onChange={(v) => set({ street: v })} />
+          <Field label="רחוב" value={draft.street} onChange={(v) => set({ street: v })} testID="address-street" />
           <Separator />
-          <Field label="מספר בית" value={draft.number} onChange={(v) => set({ number: v })} />
+          <Field label="מספר בית" value={draft.number} onChange={(v) => set({ number: v })} testID="address-number" />
           <Separator />
           <View style={{ flexDirection: "row" }}>
             <View style={{ flex: 1 }}>
