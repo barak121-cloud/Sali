@@ -4,10 +4,14 @@ appId: il.sali.app
     clearState: true
 # The first start of a release build on a cold emulator can be slow (passed in one run at 45 s,
 # failed in the next with no app change).
+# A dialog (mobile data, or Android's "isn't responding") can cover the screen; wait for either.
 - extendedWaitUntil:
-    visible: ".*כתובת.*"
+    visible: ".*(כתובת|סלולרית|responding).*"
     timeout: 120000
 - runFlow: ../subflows/dismiss.yaml
+- extendedWaitUntil:
+    visible: ".*כתובת.*"
+    timeout: 60000
 - takeScreenshot: 01-first-run-address
 # Type an address by hand (no GPS on the emulator), then keep it without the map check.
 - tapOn:

@@ -1,4 +1,5 @@
-# Dialogs that may appear at any time on a fresh install.
+# Dialogs that may appear at any time on a fresh install: the app's one-time mobile-data question,
+# and Android's "isn't responding" dialog on a slow emulator.
 appId: il.sali.app
 ---
 - runFlow:
@@ -6,3 +7,8 @@ appId: il.sali.app
       visible: ".*עדכון בגלישה סלולרית.*"
     commands:
       - tapOn: "גם בסלולר"
+- runFlow:
+    when:
+      visible: ".*isn.t responding.*"
+    commands:
+      - tapOn: "Wait"

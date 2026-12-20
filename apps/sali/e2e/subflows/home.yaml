@@ -3,6 +3,9 @@ appId: il.sali.app
 ---
 - launchApp:
     clearState: false
+- extendedWaitUntil:
+    visible: ".*(העוזר של סלי|סלולרית|responding).*"
+    timeout: 60000
 - runFlow: dismiss.yaml
 - extendedWaitUntil:
     visible: "העוזר של סלי"
