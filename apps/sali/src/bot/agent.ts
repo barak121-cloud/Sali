@@ -1,7 +1,7 @@
 // The assistant's loop: the model asks for tools, the phone runs them, until it answers.
 // Every request goes through Sali's proxy with the connection code (rule 4, BOT-9).
 import { BOT_MODEL, BOT_SYSTEM, BOT_TOOLS } from "@sali/core";
-import { BotUnavailable, connectionCode } from "./ai";
+import { BotUnavailable, connectionCode, errorDetail } from "./ai";
 
 const PROXY = "https://sali.barak121.workers.dev";
 const MAX_ROUNDS = 8;
@@ -37,7 +37,7 @@ async function call(messages: ApiMessage[], context: unknown, turn: string): Pro
     if (r.status === 401) throw new BotUnavailable("bad-code");
     if (r.status === 503) throw new BotUnavailable("no-key");
     if (r.status === 429) throw new BotUnavailable("cap");
-    if (!r.ok) throw new BotUnavailable(`status-${r.status}`);
+    if (!r.ok) throw new BotUnavailable(`status-${r.status}`, await errorDetail(r));
     return await r.json();
   } catch (e) {
     if (e instanceof BotUnavailable) throw e;
@@ -77,11 +77,13 @@ export async function runTurn(history: ApiMessage[], userText: string, contextFo
   return "עצרתי אחרי כמה צעדים. אפשר לנסח את הבקשה מחדש בקצרה?";
 }
 
-export function unavailableText(reason: string): string {
+export function unavailableText(reason: string, detail = ""): string {
   if (reason === "no-code") return "הבוט צריך קוד חיבור. מזינים אותו בהגדרות, בשדה \"קוד חיבור (מחירים ובוט)\".";
   if (reason === "bad-code") return "קוד החיבור שגוי. בודקים אותו בהגדרות.";
   if (reason === "no-key") return "הבוט עוד לא הוגדר בשרת.";
   if (reason === "cap") return "הגעת לתקרת ההודעות להיום. אפשר להמשיך מחר, וכל השאר באפליקציה עובד.";
   if (reason === "network") return "אין חיבור לשרת כרגע. כל השאר באפליקציה עובד; אפשר לנסות שוב.";
-  return "הבוט לא זמין כרגע. כל השאר באפליקציה עובד.";
+  // Show the server's reason, so a problem can be told apart from another (2026-12-20).
+  const code = reason.startsWith("status-") ? reason.slice(7) : reason;
+  return `הבוט לא זמין כרגע (שגיאה ${code}${detail ? `: ${detail}` : ""}). כל השאר באפליקציה עובד.`;
 }

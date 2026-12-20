@@ -2,7 +2,7 @@
 // saving the site's cart only appear as a card the user confirms. The chat and what the
 // assistant learns stay on the phone.
 import React, { useCallback, useEffect, useRef, useState } from "react";
-import { KeyboardAvoidingView, Platform, Pressable, ScrollView, TextInput, View } from "react-native";
+import { Keyboard, Platform, Pressable, ScrollView, TextInput, View } from "react-native";
 import { Stack, router, useLocalSearchParams } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Send } from "lucide-react-native";
@@ -15,6 +15,7 @@ import { BotUnavailable } from "@/bot/ai";
 import { runTurn, unavailableText, type ApiMessage } from "@/bot/agent";
 import { logProblem } from "@/diag/errorLog";
 import { clearChat, loadChat, loadMemory, saveChat, saveMemory, type ChatCard, type ChatMessage } from "@/bot/memory";
+import { KeyboardScreen } from "@/components/KeyboardScreen";
 
 /** The only screens the assistant may link to (BOT: openScreen). */
 const SCREENS: Record<string, string> = { basket: "לסל", add: "להוספת פריט", paste: "להדבקת רשימה", results: "להשוואה", settings: "להגדרות", address: "לכתובת המשלוח" };
@@ -43,6 +44,11 @@ export default function Chat() {
   const undo = useRef(new Map<string, () => void>());
   const scroll = useRef<{ scrollToEnd: (o?: { animated?: boolean }) => void } | null>(null);
 
+  // When the keyboard opens, the latest messages and the text box stay in view.
+  useEffect(() => {
+    const sub = Keyboard.addListener("keyboardDidShow", () => setTimeout(() => scroll.current?.scrollToEnd({ animated: true }), 50));
+    return () => sub.remove();
+  }, []);
   useEffect(() => {
     void loadChat().then(setChat);
     void loadMemory().then((m) => (memory.current = m));
@@ -257,8 +263,9 @@ export default function Chat() {
         (name, input) => runTool(name, input, cards),
       );
     } catch (e) {
-      if (!(e instanceof BotUnavailable && (e.message === "no-code" || e.message === "cap"))) logProblem("עוזר", e);
-      answer = unavailableText(e instanceof BotUnavailable ? e.message : "network");
+      if (!(e instanceof BotUnavailable && (e.message === "no-code" || e.message === "cap")))
+        logProblem("עוזר", e instanceof BotUnavailable ? `${e.message} ${e.detail}` : e);
+      answer = e instanceof BotUnavailable ? unavailableText(e.message, e.detail) : unavailableText("network");
     }
     persist([...base, { role: "assistant", text: answer || "בוצע.", cards, at: Date.now() }]);
     setBusy(false);
@@ -293,7 +300,7 @@ export default function Chat() {
 
   const suggestions = SUGGESTIONS[from === "results" ? "results" : "basket"];
   return (
-    <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === "ios" ? "padding" : undefined}>
+    <KeyboardScreen>
       <Stack.Screen
         options={{
           title: "העוזר של סלי",
@@ -367,7 +374,7 @@ export default function Chat() {
           <Send size={22} color={c.tint} />
         </Pressable>
       </View>
-    </KeyboardAvoidingView>
+    </KeyboardScreen>
   );
 }
 

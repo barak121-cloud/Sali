@@ -1,7 +1,7 @@
 // Delivery address: GPS ("המיקום שלי") or typed by hand, then checked on a map in Waze or
 // Google Maps. Saved only on this phone.
 import React, { useEffect, useRef, useState } from "react";
-import { ActivityIndicator, AppState as RNAppState, KeyboardAvoidingView, Linking, Platform, Pressable, ScrollView, TextInput, View } from "react-native";
+import { ActivityIndicator, AppState as RNAppState, Linking, Platform, Pressable, ScrollView, TextInput, View } from "react-native";
 import { Stack, router, useLocalSearchParams } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { LocateFixed, MapIcon, Navigation } from "lucide-react-native";
@@ -12,6 +12,7 @@ import { ADDRESS_ASKED_KEY } from "@/storage/keys";
 import { canLocate, locateAddress, locateErrorText } from "@/location/locate";
 import { Banner, Card, PrimaryButton, Separator, T, TextButton } from "@/components/ui";
 import { space, type, useColors, webNoOutline } from "@/theme";
+import { KeyboardScreen } from "@/components/KeyboardScreen";
 
 function Field(props: { label: string; value: string; onChange: (v: string) => void; placeholder?: string; width?: number }) {
   const c = useColors();
@@ -101,7 +102,7 @@ export default function AddressScreen() {
   }
 
   return (
-    <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === "ios" ? "padding" : undefined}>
+    <KeyboardScreen>
       <Stack.Screen options={{ title: "כתובת למשלוח" }} />
       <ScrollView contentContainerStyle={{ padding: space.l, gap: space.m, paddingBottom: 60 + insets.bottom }} keyboardShouldPersistTaps="handled">
         <T variant="subheadline" color={c.textSecondary}>
@@ -191,7 +192,7 @@ export default function AddressScreen() {
           />
         ) : null}
       </ScrollView>
-    </KeyboardAvoidingView>
+    </KeyboardScreen>
   );
 }
 

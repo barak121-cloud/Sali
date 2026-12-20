@@ -2,7 +2,7 @@
 // for unclear lines the bot asks one short question with 2-4 options or the full list;
 // lines that match something already in the basket ask whether anything changed.
 import React, { useMemo, useState } from "react";
-import { ActivityIndicator, KeyboardAvoidingView, Platform, Pressable, ScrollView, TextInput, View } from "react-native";
+import { ActivityIndicator, Platform, Pressable, ScrollView, TextInput, View } from "react-native";
 import { router } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Bot } from "lucide-react-native";
@@ -14,6 +14,7 @@ import { useApp } from "@/state/AppState";
 import { BotUnavailable, resolveWithBot } from "@/bot/ai";
 import { Card, PrimaryButton, T, TextButton } from "@/components/ui";
 import { radius, space, type, useColors, webNoOutline } from "@/theme";
+import { KeyboardScreen } from "@/components/KeyboardScreen";
 
 interface Question {
   key: string;
@@ -164,7 +165,7 @@ export default function PasteScreen() {
 
   if (phase === "input") {
     return (
-      <KeyboardAvoidingView behavior={Platform.OS === "ios" ? "padding" : undefined} style={{ flex: 1 }}>
+      <KeyboardScreen>
         <View style={{ flex: 1, padding: space.l, gap: space.m, paddingBottom: space.l + insets.bottom }}>
           <T variant="subheadline" color={c.textSecondary}>
             מדביקים את הרשימה כמו שהיא: שורה לכל מוצר, אפשר עם כמות ("2 חלב"). מה שברור נכנס לסל, ועל מה שלא ברור הבוט ישאל.
@@ -185,7 +186,7 @@ export default function PasteScreen() {
             onPress={() => void build()}
           />
         </View>
-      </KeyboardAvoidingView>
+      </KeyboardScreen>
     );
   }
 

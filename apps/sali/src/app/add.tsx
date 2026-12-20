@@ -7,6 +7,7 @@ import { chainNames, formatILS, search, searchTypes, type CatalogType } from "@s
 import { useApp } from "@/state/AppState";
 import { Separator, T, TextButton } from "@/components/ui";
 import { space, type, useColors, webNoOutline } from "@/theme";
+import { KeyboardScreen } from "@/components/KeyboardScreen";
 
 const priceLine = (prices: Record<string, number>) =>
   Object.entries(prices)
@@ -114,7 +115,7 @@ export default function AddScreen() {
   };
 
   return (
-    <View style={{ flex: 1, backgroundColor: c.bgGrouped }}>
+    <KeyboardScreen style={{ backgroundColor: c.bgGrouped }}>
       <View style={{ padding: space.l, paddingBottom: space.s, gap: space.s }}>
         <View style={{ flexDirection: "row", alignItems: "center", backgroundColor: c.bgSurface, borderRadius: 12, paddingHorizontal: space.m, height: 44, gap: space.s }}>
           <Search size={18} color={c.textSecondary} />
@@ -188,7 +189,7 @@ export default function AddScreen() {
       <View style={{ alignItems: "center", paddingTop: space.s, paddingBottom: space.l + insets.bottom, borderTopWidth: 1, borderColor: c.separator, backgroundColor: c.bgGrouped }}>
         <TextButton title="סיום" onPress={() => (router.canGoBack() ? router.back() : router.replace("/"))} />
       </View>
-    </View>
+    </KeyboardScreen>
   );
 }
 

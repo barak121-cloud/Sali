@@ -11,6 +11,7 @@ import { loadBranches, loadPlaceCache, savePlaceCache } from "@/state/branches";
 import { geocodePlace } from "@/location/locate";
 import { Banner, Card, Separator, T, TextButton } from "@/components/ui";
 import { space, type, useColors, webNoOutline } from "@/theme";
+import { KeyboardScreen } from "@/components/KeyboardScreen";
 
 type Row = Branch & { km?: number };
 const keyOf = (b: Branch) => `${b.chainId}:${b.storeId}`;
@@ -60,6 +61,7 @@ export default function MyStoreScreen() {
 
   const list = searched ?? rows;
   return (
+    <KeyboardScreen>
     <ScrollView contentContainerStyle={{ padding: space.l, gap: space.m, paddingBottom: 60 + insets.bottom }} keyboardShouldPersistTaps="handled">
       <Stack.Screen options={{ title: "הסופר הקרוב" }} />
       <T variant="subheadline" color={c.textSecondary}>
@@ -125,6 +127,7 @@ export default function MyStoreScreen() {
         </Card>
       )}
     </ScrollView>
+    </KeyboardScreen>
   );
 }
 

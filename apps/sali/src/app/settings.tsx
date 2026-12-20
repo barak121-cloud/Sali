@@ -11,6 +11,7 @@ import { clearLog, formatLog, onLogChange, readLog, type DiagEntry } from "@/dia
 import * as Clipboard from "expo-clipboard";
 import { Banner, Card, SectionTitle, Separator, T, TextButton } from "@/components/ui";
 import { space, type, useColors, webNoOutline } from "@/theme";
+import { KeyboardScreen } from "@/components/KeyboardScreen";
 
 function MoneyField({ label, value, onCommit }: { label: string; value: number; onCommit: (n: number) => void }) {
   const c = useColors();
@@ -57,7 +58,8 @@ export default function SettingsScreen() {
   const [updateMsg, setUpdateMsg] = useState<string>();
 
   return (
-    <ScrollView contentContainerStyle={{ paddingBottom: 60 + insets.bottom }}>
+    <KeyboardScreen>
+    <ScrollView contentContainerStyle={{ paddingBottom: 60 + insets.bottom }} keyboardShouldPersistTaps="handled">
       <SectionTitle>כתובת למשלוח</SectionTitle>
       <Card style={{ marginHorizontal: space.l, padding: space.l, gap: space.xs }}>
         <T>{address ? formatAddress(address, true) : "לא הוגדרה"}</T>
@@ -251,6 +253,7 @@ export default function SettingsScreen() {
         />
       </View>
     </ScrollView>
+    </KeyboardScreen>
   );
 }
 

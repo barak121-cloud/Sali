@@ -10,7 +10,29 @@ export async function connectionCode(): Promise<string> {
   return getConnectionCode();
 }
 
-export class BotUnavailable extends Error {}
+/** message = the reason ("no-code", "status-404"…); detail = what the server said, short and
+ * without any personal data (an error type and message from the proxy or from Anthropic). */
+export class BotUnavailable extends Error {
+  detail: string;
+  constructor(reason: string, detail = "") {
+    super(reason);
+    this.detail = detail;
+  }
+}
+
+/** The error the proxy or Anthropic returned, in one short line. */
+export async function errorDetail(r: Response): Promise<string> {
+  try {
+    const t = (await r.text()).slice(0, 2000);
+    const j = JSON.parse(t) as { error?: string | { type?: string; message?: string } };
+    const e = j.error;
+    if (typeof e === "string") return e.slice(0, 80);
+    if (e && typeof e === "object") return `${e.type ?? ""}${e.message ? `: ${e.message}` : ""}`.slice(0, 120);
+    return "";
+  } catch {
+    return "";
+  }
+}
 
 export async function resolveWithBot(payload: unknown): Promise<unknown> {
   const code = await connectionCode();
@@ -35,7 +57,7 @@ export async function resolveWithBot(payload: unknown): Promise<unknown> {
   if (r.status === 401) throw new BotUnavailable("bad-code");
   if (r.status === 503) throw new BotUnavailable("no-key");
   if (r.status === 429) throw new BotUnavailable("cap");
-  if (!r.ok) throw new BotUnavailable(`status-${r.status}`);
+  if (!r.ok) throw new BotUnavailable(`status-${r.status}`, await errorDetail(r));
   const j = await r.json();
   return toolInput(j);
   } catch (e) {

@@ -1,0 +1,40 @@
+name: bot-live
+
+# The assistant through the real proxy and Anthropic, with the user's connection code from the
+# secret SALI_CONNECTION_CODE. Runs on changes to the bot, the proxy or the core, and by hand.
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - "packages/core/src/bot.ts"
+      - "apps/sali/src/bot/**"
+      - "services/ai-proxy/**"
+      - "tests/live/**"
+      - ".github/workflows/bot-live.yml"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: bot-live
+  cancel-in-progress: false
+
+jobs:
+  live:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      # Wait for Cloudflare to deploy a proxy change pushed in the same commit.
+      - name: Wait for the proxy deploy
+        if: github.event_name == 'push'
+        run: sleep 90
+      - name: Live check
+        env:
+          SALI_CONNECTION_CODE: ${{ secrets.SALI_CONNECTION_CODE }}
+        shell: bash
+        run: node --experimental-strip-types tests/live/bot-live.ts | tee -a "$GITHUB_STEP_SUMMARY"
