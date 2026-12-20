@@ -27,6 +27,12 @@ export const RUNTIME = String.raw`
       opts.credentials = 'include';
       return fetch(p, opts);
     },
+    // Price files pad a chain's short internal codes (produce, bakery) to 13 digits:
+    // "7290000000100" is the site's "100". Other codes stay whole.
+    short: function (code) {
+      var c = String(code || '');
+      return /^7290000\d{6}$/.test(c) ? String(Number(c.slice(7))) : c;
+    },
     num: function (s) {
       if (s == null) return null;
       var m = String(s).replace(/,/g, '').match(/-?\d+(\.\d+)?/);

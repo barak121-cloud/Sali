@@ -61,7 +61,7 @@ test("shufersal maps barcodes to the site's short SKU and adds with the live req
     if (url.includes("/cart/load")) return { ok: true, status: 200, text: async () => "CART", headers: { get: () => "text/html" } };
     if (url.includes("/search/results")) {
       const q = decodeURIComponent(url.split("q=")[1].split(":")[0]);
-      const results = q === "56845" ? [product("P_56845")] : q === "41445" ? [product("P_41445")] : [];
+      const results = q === "56845" ? [product("P_56845")] : q === "41445" ? [product("P_41445")] : q === "4127077" ? [product("P_4127077")] : [];
       return { ok: true, status: 200, headers: { get: () => "application/json" }, json: async () => ({ results }) };
     }
     return { ok: true, status: 200, text: async () => "", headers: { get: () => "text/html" } };
@@ -80,12 +80,15 @@ test("shufersal maps barcodes to the site's short SKU and adds with the live req
     { id: "a", code: "7290000056845", qty: 2 },
     { id: "b", code: "7299999999999", qty: 1 },
     { id: "c", code: "7290000041445", qty: 2 },
+    // 729000 + 7 digits: the site drops "729" and the zeros (checked live, 2026-12-20).
+    { id: "d", code: "7290004127077", qty: 1 },
   ] } });
   for (let i = 0; i < 60 && !posted.some((m) => m.type === "result" || m.type === "error"); i++) await new Promise((r) => setImmediate(r));
   const items = posted.filter((m) => m.type === "item");
   assert.equal(items.find((m) => m.itemId === "a")?.status, "added");
   assert.equal(items.find((m) => m.itemId === "b")?.status, "missing"); // never guess a product from a loose search hit
   assert.equal(items.find((m) => m.itemId === "c")?.status, "added");
+  assert.equal(items.find((m) => m.itemId === "d")?.status, "added");
   assert.ok(calls.some((c) => c.url.includes("q=56845:relevance")), "searches by the short SKU");
   assert.ok(!calls.some((c) => c.url.includes("q=7290000056845")), "does not search the full Israeli barcode first");
   const add = calls.find((c) => c.url.includes("/cart/add?"));
@@ -160,6 +163,14 @@ test("rami levy: enough already in the cart → no change; a name-only match is 
   assert.equal(b.commits.length, 0);
   const q = b.calls[0].body.q;
   assert.ok(!/\d/.test(q) && !/גרם/.test(q), `query without numbers or units: ${q}`);
+});
+
+test("rami levy: produce from the price file (7290000000100) is the site's short code 100", async () => {
+  const tomato = { id: 2, barcode: 100, name: "עגבניה", price: { price: 6.9 }, prop: { status: 1 } };
+  const t = rlSandbox({ items: [], catalog: [tomato] });
+  const r = await t.run("fill", { items: [{ id: "t", code: "7290000000100", qty: 1, name: "עגבניה" }] });
+  assert.equal(r.items[0].status, "added");
+  assert.equal(t.commits[0].payload.id, 2);
 });
 
 test("rami levy: no site store → not-ready with no requests; a 403 stops the run", async () => {

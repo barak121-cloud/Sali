@@ -1,8 +1,9 @@
 // Shufersal online adapter. Uses the site's own endpoints from the page, with the
 // user's own session (they log in themselves in the WebView). Never checkout.
 // Request formats were checked live on shufersal.co.il (Dec 2026):
-//  - product codes are "P_" + the short SKU: Israeli barcodes 7290000xxxxxx drop the
-//    "7290000" prefix and leading zeros (7290000056845 -> P_56845); other barcodes stay whole;
+//  - product codes are "P_" + the short SKU: barcodes 729000xxxxxxx drop "729" and leading
+//    zeros (7290000056845 -> P_56845, 7290004127077 -> P_4127077, checked live 2026-12-20);
+//    other barcodes (7290110321277) stay whole;
 //  - search by full barcode returns nothing, search by the short SKU finds the product;
 //  - add: POST /cart/add, JSON object, header CSRFToken;
 //  - change/remove: POST /cart/update?entryNumber&qty&... with form quantity + CSRFToken.
@@ -23,7 +24,7 @@ export const SHUFERSAL = String.raw`
   function html(text) { return new DOMParser().parseFromString(text, 'text/html'); }
   function skuOf(code) {
     var c = String(code || '');
-    if (/^7290000\d{6}$/.test(c)) return String(Number(c.slice(7)));
+    if (/^729000\d{7}$/.test(c)) return String(Number(c.slice(3)));
     return c;
   }
 
@@ -66,6 +67,9 @@ export const SHUFERSAL = String.raw`
         var q = rt.words(name, 4).join(' ');
         if (!q) return { c: null, how: 'none' };
         return rt.pause().then(function () { return search(q, 12); }).then(function (list3) {
+          // The name search often lists the very product (its code was not searchable).
+          var hit3 = exact(list3);
+          if (hit3) return { c: hit3, how: 'code' };
           var byName = list3.find(function (c) { return c.inStock && rt.similar(name, c.name); });
           return { c: byName || null, how: byName ? 'name' : 'none' };
         });
@@ -128,7 +132,7 @@ export const SHUFERSAL = String.raw`
   }
 
   window.__saliAdapter = {
-    version: 'shufersal-2',
+    version: 'shufersal-3',
     loginState: function () {
       return rt.call(B + '/authentication/get-status-includes-otp', { headers: J })
         .then(function (r) { return r.text(); })
@@ -185,7 +189,7 @@ export const SHUFERSAL = String.raw`
       return cartState().then(function (st) {
         return Object.keys(st.lines).map(function (code) {
           var sku = code.replace(/^P_/, '');
-          var barcode = /^\d{1,6}$/.test(sku) ? '7290000' + ('000000' + sku).slice(-6) : sku;
+          var barcode = /^\d{1,7}$/.test(sku) ? '729' + ('0000000000' + sku).slice(-10) : sku;
           return { productCode: code, barcode: barcode, name: st.lines[code].name || '', qty: st.lines[code].qty };
         }).filter(function (x) { return x.qty > 0; });
       });

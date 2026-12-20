@@ -96,7 +96,12 @@ export const RAMI_LEVY = String.raw`
     var words = rt.query(it.name, 4);
     if (!words.length) return Promise.resolve({ c: null, seen: 0, how: 'none' });
     var seen = 0, all = [];
-    function byCode(list) { seen += list.length; all = all.concat(list); return list.find(function (p) { return p.barcode === String(it.code); }); }
+    // The same barcode; else the site's short code for a padded price-file code (produce: "100").
+    function byCode(list) {
+      seen += list.length; all = all.concat(list);
+      var code = String(it.code), short = rt.short(code);
+      return list.find(function (p) { return p.barcode === code; }) || (short !== code ? list.find(function (p) { return p.barcode === short; }) : undefined);
+    }
     return search(words.join(' '), 100).then(function (list) {
       var hit = byCode(list);
       if (hit || words.length < 3) return hit;
@@ -118,7 +123,7 @@ export const RAMI_LEVY = String.raw`
   }
 
   window.__saliAdapter = {
-    version: 'rami-levy-3',
+    version: 'rami-levy-4',
     loginState: function () {
       var st = store();
       var u = st && st.state.authuser && st.state.authuser.user;
