@@ -1,0 +1,9 @@
+# Start each flow from the basket (a fresh start keeps flows independent of each other).
+appId: il.sali.app
+---
+- launchApp:
+    clearState: false
+- runFlow: dismiss.yaml
+- extendedWaitUntil:
+    visible: "העוזר של סלי"
+    timeout: 30000

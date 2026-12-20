@@ -1,6 +1,6 @@
 appId: il.sali.app
 ---
-- runFlow: ../subflows/dismiss.yaml
+- runFlow: ../subflows/home.yaml
 - tapOn: "הוספת פריט"
 - tapOn:
     id: "add-search"
@@ -10,14 +10,33 @@ appId: il.sali.app
       id: "add-type-0"
     timeout: 60000
 - takeScreenshot: 04-search-results
+- hideKeyboard
 - tapOn:
     id: "add-type-0"
 - tapOn: "ללא העדפת מותג"
-- back
+# A fresh item too, so the split card has both parts.
+- tapOn:
+    id: "add-search"
+- eraseText: 10
+- inputText: "עגבניות"
+# Wait until the milk results are gone and the new ones are in.
+- extendedWaitUntil:
+    notVisible: ".*חלב.*"
+    timeout: 30000
+- extendedWaitUntil:
+    visible:
+      id: "add-type-0"
+    timeout: 30000
+- hideKeyboard
+- tapOn:
+    id: "add-type-0"
+- tapOn: "ללא העדפת מותג"
+# "סיום" closes the screen (Android's back would first only close the keyboard).
+- tapOn: "סיום"
 - extendedWaitUntil:
     visible: "השוואה"
-    timeout: 30000
-- takeScreenshot: 05-basket-one-item
+    timeout: 60000
+- takeScreenshot: 05-basket-two-items
 - tapOn: "השוואה"
 - extendedWaitUntil:
     visible: ".*פריטים.*"
@@ -27,4 +46,3 @@ appId: il.sali.app
     element: ".*סל מפוצל.*"
     timeout: 20000
 - takeScreenshot: 07-split-card
-- back

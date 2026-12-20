@@ -1,6 +1,6 @@
 appId: il.sali.app
 ---
-- runFlow: ../subflows/dismiss.yaml
+- runFlow: ../subflows/home.yaml
 - tapOn: "הגדרות"
 - extendedWaitUntil:
     visible: ".*כתובת למשלוח.*"

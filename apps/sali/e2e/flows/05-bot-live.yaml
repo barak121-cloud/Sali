@@ -5,7 +5,7 @@ appId: il.sali.app
     when:
       true: ${CODE && CODE.length > 0}
     commands:
-      - runFlow: ../subflows/dismiss.yaml
+      - runFlow: ../subflows/home.yaml
       - tapOn: "הגדרות"
       - scrollUntilVisible:
           element:

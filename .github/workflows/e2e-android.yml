@@ -12,7 +12,7 @@ on:
       - ".github/workflows/e2e-android.yml"
 
 permissions:
-  contents: read
+  contents: write
 
 concurrency:
   group: e2e-android
@@ -97,6 +97,33 @@ jobs:
             e2e-report.xml
             e2e-logcat.txt
           if-no-files-found: warn
+
+      # The screenshots and the report also go to branch e2e-results (artifacts cannot be read from
+      # every place the results are checked). Screenshots only: the code field is masked and the
+      # address is the made-up test address. Never Maestro's debug folder.
+      - name: Publish screenshots to branch e2e-results
+        if: always() && github.ref == 'refs/heads/main'
+        run: |
+          set -e
+          ls e2e-screens/*.png >/dev/null 2>&1 || exit 0
+          dir=$(mktemp -d)
+          cp e2e-screens/*.png "$dir"/
+          [ -f e2e-report.xml ] && cp e2e-report.xml "$dir"/
+          cd "$dir"
+          git init -q -b e2e-results
+          git config user.name "sali-e2e"
+          git config user.email "sali-e2e@users.noreply.github.com"
+          echo "${GITHUB_SHA}" > COMMIT.txt
+          git add -A
+          git commit -q -m "e2e screenshots for ${GITHUB_SHA}"
+          git push -q --force "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" e2e-results
+        env:
+          GH_TOKEN: ${{ github.token }}
+
+      - name: App errors in the log
+        if: always()
+        run: |
+          [ -f e2e-logcat.txt ] && grep -E "AndroidRuntime|FATAL|Error|error" e2e-logcat.txt | tail -40 || true
 
       - name: Result
         if: always()
