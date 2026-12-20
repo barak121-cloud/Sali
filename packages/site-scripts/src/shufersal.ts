@@ -132,7 +132,7 @@ export const SHUFERSAL = String.raw`
   }
 
   window.__saliAdapter = {
-    version: 'shufersal-3',
+    version: 'shufersal-4',
     loginState: function () {
       return rt.call(B + '/authentication/get-status-includes-otp', { headers: J })
         .then(function (r) { return r.text(); })
@@ -146,8 +146,9 @@ export const SHUFERSAL = String.raw`
       return cartState().then(function (st) {
         var existing = st.lines;
         var i = 0;
+        var wrote = {};
         function next() {
-          if (i >= items.length) return summary;
+          if (i >= items.length) return verify();
           var it = items[i++];
           return findByCode(it.code, it.name).then(function (f) {
             var c = f.how === 'code' ? f.c : null;
@@ -161,6 +162,7 @@ export const SHUFERSAL = String.raw`
               ? function () { return setQty(line.entry, it.qty, c.sellingMethod); }
               : function () { return add(c.productCode, it.qty, c.sellingMethod); };
             return rt.pause().then(op).then(function (how) {
+              wrote[c.productCode] = { itemId: it.id, qty: it.qty };
               existing[c.productCode] = { qty: it.qty, entry: line ? line.entry : null };
               summary.added++; summary.method = how;
               emit({ type: 'item', itemId: it.id, status: 'added', productCode: c.productCode, qty: it.qty, price: c.price, had: have, detail: c.productCode + (have ? ' · היה ' + have : '') });
@@ -171,6 +173,23 @@ export const SHUFERSAL = String.raw`
             emit({ type: 'item', itemId: it.id, status: 'error', error: m.slice(0, 80) });
             if (/refused|blocked/.test(m)) throw e; // stop on refusal: never retry around protection
           }).then(next);
+        }
+        // The site answers 200 even when it kept nothing (a visitor who has not chosen delivery,
+        // a session that ended): read the cart again and report what is really there.
+        function verify() {
+          var codes = Object.keys(wrote);
+          if (!codes.length) return summary;
+          return rt.pause().then(cartState).then(function (now) {
+            codes.forEach(function (code) {
+              var l = now.lines[code];
+              if (!l || l.qty < wrote[code].qty) {
+                summary.added--; summary.errors++;
+                emit({ type: 'item', itemId: wrote[code].itemId, status: 'error', error: 'not-in-cart' });
+              }
+            });
+            if (summary.added <= 0 && summary.errors >= codes.length) summary.notKept = true;
+            return summary;
+          });
         }
         return next();
       });

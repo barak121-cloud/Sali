@@ -61,6 +61,7 @@ export default function CartFill({ chainId, splitPart = false, saveOnly = false,
   const [view, setView] = useState<"list" | "site">("list");
   const [cart, setCart] = useState<{ total: number | null; subtotal?: number | null; count: number | null } | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
+  const [needsArea, setNeedsArea] = useState(false);
 
   const storeQuote = quote?.stores.find((s) => s.chainId === chainId);
   // In a split, this store fills only its own part of the basket.
@@ -138,8 +139,11 @@ export default function CartFill({ chainId, splitPart = false, saveOnly = false,
     if (m.type === "adapter") {
       const r = await send("loginState");
       const loggedIn = r?.result?.loggedIn === true;
-      add(`אתר נטען (${m.version}) · מחובר: ${loggedIn ? "כן" : r?.result?.loggedIn === false ? "לא" : "לא ברור"}${r?.error ? ` · ${r.error}` : ""}`);
-      setPhase((p) => (p === "loading" || p === "login" ? (loggedIn ? "ready" : "login") : p));
+      // Some sites (Carrefour) keep a visitor's cart once a delivery city is chosen.
+      const canFill = loggedIn || r?.result?.canFill === true;
+      setNeedsArea(r?.result?.needs === "area");
+      add(`אתר נטען (${m.version}) · מחובר: ${loggedIn ? "כן" : r?.result?.loggedIn === false ? "לא" : "לא ברור"}${!loggedIn && canFill ? " · אפשר למלא כאורח" : ""}${r?.error ? ` · ${r.error}` : ""}`);
+      setPhase((p) => (p === "loading" || p === "login" ? (canFill ? "ready" : "login") : p));
       return;
     }
     if (m.type === "item") {
@@ -197,7 +201,9 @@ export default function CartFill({ chainId, splitPart = false, saveOnly = false,
       return;
     }
     add(`הסתיים: נוספו ${r.result?.added ?? 0}, כבר היו ${r.result?.already ?? 0}, חסרים ${r.result?.missing?.length ?? 0}, שגיאות ${r.result?.errors ?? 0}`);
-    if (!r.result?.added && !r.result?.already) {
+    if (r.result?.notKept) {
+      setNotice("האתר אישר את ההוספות אבל לא שמר אותן בעגלה. בדרך כלל זה קורה כשלא מחוברים לחשבון או כשהחיבור פג. כדאי להתחבר באתר ולהתחיל שוב.");
+    } else if (!r.result?.added && !r.result?.already) {
       setNotice("לא נוסף אף פריט. לחצו על \"העתקת יומן\" למטה ושלחו לי את היומן, כדי שאבין מה האתר החזיר.");
     }
     await applyApprovedSubstitutes((r.result?.missing ?? []) as string[]);
@@ -404,7 +410,11 @@ export default function CartFill({ chainId, splitPart = false, saveOnly = false,
         {notice && <Banner tone="warning">{notice}</Banner>}
         {(phase === "loading" || phase === "login") && (
           <T variant="subheadline" color={c.textSecondary}>
-            {phase === "loading" ? "פותח את האתר…" : "התחברו לאתר בחלון למטה. אחרי ההתחברות, עברו עמוד אחד באתר ולחצו על התחלה."}
+            {phase === "loading"
+              ? "פותח את האתר…"
+              : needsArea
+                ? "בחרו באתר את עיר המשלוח (בחלון \"ברוכים הבאים\" או בסמל המשלוח), עברו עמוד אחד ולחצו על התחלה. אפשר גם להתחבר."
+                : "התחברו לאתר בחלון למטה. אחרי ההתחברות, עברו עמוד אחד באתר ולחצו על התחלה."}
           </T>
         )}
         {phase === "confirm-replace" && (

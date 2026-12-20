@@ -24,7 +24,8 @@ export const defaultChainTerms: Record<string, { deliveryFee: number; minOrder: 
   shufersal: { deliveryFee: 35.9, minOrder: 250 },
   // Collected by the Android phone in Israel. Starting values: check on each site.
   victory: { deliveryFee: 35.9, minOrder: 250 },
-  carrefour: { deliveryFee: 29.9, minOrder: 250 },
+  // Carrefour's own cart for Lod showed a 35.90 delivery line (checked in Chrome, 2026-12-20).
+  carrefour: { deliveryFee: 35.9, minOrder: 250 },
   "hazi-hinam": { deliveryFee: 35.9, minOrder: 250 },
 };
 
@@ -39,4 +40,5 @@ export const chainNames: Record<string, string> = {
 export const chainSites: Record<string, string> = {
   "rami-levy": "https://www.rami-levy.co.il/he",
   shufersal: "https://www.shufersal.co.il/online/he/",
+  carrefour: "https://www.carrefour.co.il/",
 };

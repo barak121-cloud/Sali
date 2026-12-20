@@ -54,10 +54,13 @@ test("the runtime refuses paths outside the chain allowlist", async () => {
 });
 
 test("shufersal maps barcodes to the site's short SKU and adds with the live request format", async () => {
+  const keep = true;
   const calls: { url: string; body?: string; headers?: any }[] = [];
   const product = (code: string) => ({ code, sku: code.slice(2), name: "x", price: { value: 3.1 }, categoryPrice: { value: 4.9 }, sellingMethod: { code: "BY_UNIT" }, stock: { stockLevelStatus: { code: "inStock" } } });
   const { ctx, posted } = sandbox(async (url, opts) => {
     calls.push({ url, body: opts?.body, headers: opts?.headers });
+    if (url.includes("/cart/add?") && keep) { const b = JSON.parse(opts.body); cart[b.productCode] = Number(b.qty); }
+    if (url.includes("/cart/update?") && keep) cart.P_41445 = 2;
     if (url.includes("/cart/load")) return { ok: true, status: 200, text: async () => "CART", headers: { get: () => "text/html" } };
     if (url.includes("/search/results")) {
       const q = decodeURIComponent(url.split("q=")[1].split(":")[0]);
@@ -66,11 +69,13 @@ test("shufersal maps barcodes to the site's short SKU and adds with the live req
     }
     return { ok: true, status: 200, text: async () => "", headers: { get: () => "text/html" } };
   });
-  // The cart already holds one cottage cheese (entry 0); the basket asks for two.
-  const line = { getAttribute: (k: string) => ({ "data-product-code": "P_41445", "data-entry-qty": "1.0", "data-entry-number": "0" } as any)[k] };
+  // The cart already holds one cottage cheese (entry 0); the basket asks for two. The site's
+  // cart reflects every add and update (read again after the fill).
+  const cart: Record<string, number> = { P_41445: 1 };
+  const lineOf = (code: string, i: number) => ({ getAttribute: (k: string) => ({ "data-product-code": code, "data-entry-qty": String(cart[code]), "data-entry-number": String(i) } as any)[k] });
   ctx.DOMParser = function (this: any) {
     this.parseFromString = (t: string) => ({
-      querySelectorAll: (sel: string) => (t === "CART" && sel.includes("data-entry-qty") ? [line] : []),
+      querySelectorAll: (sel: string) => (t === "CART" && sel.includes("data-entry-qty") ? Object.keys(cart).map(lineOf) : []),
       querySelector: () => null,
     });
   };
@@ -101,6 +106,23 @@ test("shufersal maps barcodes to the site's short SKU and adds with the live req
   assert.ok(upd && upd.url.includes("entryNumber=0") && upd.url.includes("qty=2"), "raises the existing line instead of adding a duplicate");
   assert.ok(upd!.body!.includes("quantity=2") && upd!.body!.includes("CSRFToken=tok"));
   assert.equal(posted.find((m) => m.type === "item" && m.itemId === "a").price, 4.9, "reports the price a non-member pays");
+});
+
+test("shufersal: a 200 that kept nothing (a visitor, an ended session) is reported, not counted as added", async () => {
+  const product = { code: "P_56845", sku: "56845", name: "x", price: { value: 3.1 }, sellingMethod: { code: "BY_UNIT" }, stock: { stockLevelStatus: { code: "inStock" } } };
+  const { ctx, posted } = sandbox(async (url) => {
+    if (url.includes("/search/results")) return { ok: true, status: 200, headers: { get: () => "application/json" }, json: async () => ({ results: [product] }) };
+    return { ok: true, status: 200, text: async () => "EMPTY", headers: { get: () => "text/html" } };
+  });
+  ctx.DOMParser = function (this: any) { this.parseFromString = () => ({ querySelectorAll: () => [], querySelector: () => null }); };
+  ctx.document = { querySelector: () => ({ getAttribute: () => "tok" }) };
+  vm.runInContext(adapterFor("shufersal")!, ctx);
+  ctx.window.__sali.cmd({ id: 2, op: "fill", args: { items: [{ id: "a", code: "7290000056845", qty: 1 }] } });
+  for (let i = 0; i < 80 && !posted.some((m) => m.type === "result" || m.type === "error"); i++) await new Promise((r) => setImmediate(r));
+  const res = posted.find((m) => m.type === "result").result;
+  assert.equal(res.added, 0);
+  assert.equal(res.notKept, true);
+  assert.ok(posted.some((m) => m.type === "item" && m.itemId === "a" && m.status === "error" && m.error === "not-in-cart"));
 });
 
 // ---- Rami Levy: the cart is the site's own Vuex store; Sali commits to it like the site's "+" button.
@@ -228,4 +250,84 @@ test("every message from the page carries the session nonce the app injected", a
   await new Promise((r) => setImmediate(r));
   assert.ok(posted.length > 0);
   for (const m of posted) assert.equal(m.n, "n-123");
+});
+
+// ---- Carrefour: the site's own AngularJS services (its fetch requests meet a bot challenge).
+function cfSandbox(opts: { lines?: any[]; catalog?: Record<string, any[]>; area?: boolean; noAngular?: boolean; refuse?: number }) {
+  const fetched: string[] = [];
+  const { ctx, win, posted } = sandbox(async (url) => { fetched.push(url); return { ok: false, status: 403 }; });
+  const requests: any[] = [];
+  const cartLines: any[] = [...(opts.lines ?? [])];
+  const cart = {
+    total: { calculating: false, finalPriceWithTax: 23.2, deliveryCost: { finalPriceWithTax: 35.9 }, serviceFee: 0 },
+    getLines: () => cartLines,
+    addLine: ({ product, quantity }: any) => {
+      const l = cartLines.find((x) => x.type === 1 && x.product.id === product.id);
+      if (l) l.quantity += quantity; else cartLines.push({ type: 1, product, quantity });
+    },
+    removeLine: (l: any) => { const k = cartLines.indexOf(l); if (k >= 0) cartLines.splice(k, 1); },
+  };
+  const api = {
+    request: async (r: any) => {
+      requests.push(r);
+      if (opts.refuse) throw { status: opts.refuse };
+      const f = r.params.filters ? JSON.parse(r.params.filters).must.term.barcode : null;
+      return { products: f ? opts.catalog?.[f] ?? [] : opts.catalog?.["q:" + r.params.query] ?? [] };
+    },
+  };
+  const cfg = { retailer: { id: 1540 }, branch: { id: 3007 }, area: opts.area === false ? undefined : "x", branchAreaId: opts.area === false ? undefined : 1 };
+  const services: any = { Cart: cart, Api: api, Config: cfg, User: { session: {} } };
+  if (!opts.noAngular) win.angular = { element: () => ({ injector: () => ({ has: (n: string) => n in services, get: (n: string) => services[n] }) }) };
+  ctx.angular = win.angular;
+  vm.runInContext(adapterFor("carrefour")!, ctx);
+  const run = async (op: string, args: any = {}) => {
+    const id = Math.floor(Math.random() * 1e9);
+    ctx.window.__sali.cmd({ id, op, args });
+    for (let i = 0; i < 400 && !posted.some((m) => m.id === id && (m.type === "result" || m.type === "error")); i++) await new Promise((r) => setImmediate(r));
+    return { done: posted.find((m) => m.id === id && (m.type === "result" || m.type === "error")), items: posted.filter((m) => m.id === id && m.type === "item") };
+  };
+  return { run, requests, cartLines, fetched, posted };
+}
+const cfProduct = (id: number, name: string, extra: any = {}) => ({ id, names: { 1: { short: name } }, branch: { regularPrice: 4.9, isOutOfStock: false, isActive: true }, ...extra });
+
+test("carrefour: adds through the site's own cart, keeps the user's lines, makes no request of its own", async () => {
+  const mine = { type: 1, product: cfProduct(1, "שלי"), quantity: 3 };
+  const fee = { type: 2, product: cfProduct(9, "משלוח אינטרנטי"), quantity: 1 };
+  const t = cfSandbox({ lines: [mine, fee], catalog: { "7290000066318": [cfProduct(16383935, "חטיף במבה")], "7290004127077": [cfProduct(16379587, "קוטג")] } });
+  const r = await t.run("fill", { items: [
+    { id: "a", code: "7290000066318", qty: 2, name: "במבה 80 גרם" },
+    { id: "b", code: "7290004127077", qty: 1, name: "קוטג" },
+  ] });
+  assert.deepEqual(r.items.map((m: any) => m.status), ["added", "added"]);
+  assert.deepEqual(t.cartLines.map((l: any) => [l.product.id, l.quantity]), [[1, 3], [9, 1], [16383935, 2], [16379587, 1]]);
+  assert.equal(t.fetched.length, 0, "never uses fetch on this site");
+  assert.ok(t.requests.every((q) => q.method === "GET" && /^\/v2\/retailers\/1540\/branches\/3007\/products$/.test(q.url)), "only the product list, through the site's client");
+  const cartRead = await t.run("readCart");
+  assert.deepEqual(cartRead.done.result, { total: 59.1, subtotal: 23.2, count: 3 });
+});
+
+test("carrefour: enough in the cart → already; raises a short line by the difference; name-only is not added", async () => {
+  const bamba = cfProduct(16383935, "חטיף במבה");
+  const t = cfSandbox({ lines: [{ type: 1, product: bamba, quantity: 1 }], catalog: { "7290000066318": [bamba], "q:עגבניה": [cfProduct(5, "עגבניה", { isWeighable: true })] } });
+  const r = await t.run("fill", { items: [
+    { id: "a", code: "7290000066318", qty: 3, name: "במבה" },
+    { id: "t", code: "7290000000100", qty: 1, name: "עגבניה" },
+  ] });
+  assert.equal(r.items[0].status, "added");
+  assert.equal(t.cartLines[0].quantity, 3);
+  assert.equal(r.items[1].status, "missing");
+  assert.ok(t.requests.some((q) => q.params.filters?.includes('"100"')), "tries the short produce code too");
+  const again = await t.run("fill", { items: [{ id: "a", code: "7290000066318", qty: 2, name: "במבה" }] });
+  assert.equal(again.items[0].status, "already");
+});
+
+test("carrefour: needs a delivery city before a visitor can fill; a refusal stops the run", async () => {
+  const noArea = cfSandbox({ area: false });
+  assert.deepEqual((await noArea.run("loginState")).done.result, { loggedIn: false, ready: true, canFill: false, needs: "area" });
+  const none = cfSandbox({ noAngular: true });
+  assert.equal((await none.run("fill", { items: [{ id: "a", code: "1", qty: 1 }] })).done.error, "not-ready");
+  const refused = cfSandbox({ refuse: 403 });
+  const r = await refused.run("fill", { items: [{ id: "a", code: "7290000066318", qty: 1 }, { id: "b", code: "7290000066319", qty: 1 }] });
+  assert.match(r.done.error, /refused 403/);
+  assert.equal(r.items.length, 1, "stops at the first refusal");
 });
