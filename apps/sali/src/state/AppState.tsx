@@ -5,6 +5,7 @@ import {
   FEED_BASE_URL,
   buildCatalogAsync,
   buildSearchIndex,
+  buildSearchIndexAsync,
   chainNames,
   config,
   defaultChainTerms,
@@ -251,12 +252,16 @@ export function AppStateProvider({ children }: { children: React.ReactNode }) {
     })();
   }, [refreshFeeds]);
 
+  // The basket is computed here, not inside a state updater: React may run an updater later,
+  // and addType/addProduct must return the new item's id at once (several adds in a row, the
+  // assistant's add_item, paste's undo).
+  const basketRef = useRef<BasketItem[]>([]);
+  basketRef.current = basket;
   const saveBasket = useCallback((updater: (prev: BasketItem[]) => BasketItem[]) => {
-    setBasket((prev) => {
-      const next = updater(prev);
-      void writeJson(kv, KEYS.basket, next);
-      return next;
-    });
+    const next = updater(basketRef.current);
+    basketRef.current = next;
+    setBasket(next);
+    void writeJson(kv, KEYS.basket, next);
   }, []);
 
   const addFromHit = useCallback(
@@ -283,8 +288,7 @@ export function AppStateProvider({ children }: { children: React.ReactNode }) {
   );
 
   const replaceBasket = useCallback((items: BasketItem[]) => saveBasket(() => items), [saveBasket]);
-  const basketRef = useRef<BasketItem[]>([]);
-  basketRef.current = basket;
+
 
   const saveSettings = useCallback((updater: (prev: Settings) => Settings) => {
     setSettings((prev) => {
@@ -457,6 +461,20 @@ export function AppStateProvider({ children }: { children: React.ReactNode }) {
   const getSearchIndex = useCallback(() => {
     if (searchCache.current?.feeds !== feeds) searchCache.current = { feeds, index: buildSearchIndex(feeds) };
     return searchCache.current.index;
+  }, [feeds]);
+  // Built in steps soon after the prices load, so the first search does not freeze the screen.
+  useEffect(() => {
+    if (!feeds.length) return;
+    let cancelled = false;
+    const t = setTimeout(() => {
+      void buildSearchIndexAsync(feeds, () => new Promise((r) => setTimeout(r, 0))).then((index) => {
+        if (!cancelled && searchCache.current?.feeds !== feeds) searchCache.current = { feeds, index };
+      });
+    }, 4000);
+    return () => {
+      cancelled = true;
+      clearTimeout(t);
+    };
   }, [feeds]);
 
   // Product types: built in small steps so the screen never freezes, and only when the

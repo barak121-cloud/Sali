@@ -8,6 +8,7 @@ on:
     branches: [main]
     paths:
       - "packages/core/src/bot.ts"
+      - "packages/core/src/botLoop.ts"
       - "apps/sali/src/bot/**"
       - "services/ai-proxy/**"
       - "tests/live/**"
@@ -23,18 +24,16 @@ concurrency:
 jobs:
   live:
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
           node-version: 22
-      # Wait for Cloudflare to deploy a proxy change pushed in the same commit.
-      - name: Wait for the proxy deploy
-        if: github.event_name == 'push'
-        run: sleep 90
+      # On a push, the check first waits (up to 6 minutes) until Cloudflare runs this commit's proxy.
       - name: Live check
         env:
           SALI_CONNECTION_CODE: ${{ secrets.SALI_CONNECTION_CODE }}
+          WAIT_FOR_DEPLOY: ${{ github.event_name == 'push' && '1' || '' }}
         shell: bash
         run: node --experimental-strip-types tests/live/bot-live.ts | tee -a "$GITHUB_STEP_SUMMARY"

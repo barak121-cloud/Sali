@@ -8,6 +8,7 @@ import { useApp } from "@/state/AppState";
 import { Banner, Card, PrimaryButton, SectionTitle, Separator, T, TextButton } from "@/components/ui";
 import { BotButton } from "@/components/BotButton";
 import { FreshSplitCard } from "@/components/FreshSplitCard";
+import { canFill, noFillText } from "@/agent/fillSupport";
 import { space, useColors } from "@/theme";
 
 const WEEKDAYS = ["ראשון", "שני", "שלישי", "רביעי", "חמישי", "שישי", "שבת"];
@@ -171,11 +172,21 @@ export default function ResultsScreen() {
       <View style={{ marginTop: space.l, gap: space.s }}>
         {Platform.OS === "android" ? (
           <>
-            <PrimaryButton title={`מילוי עגלה ב${w.name}`} onPress={() => router.push(`/fill?chain=${w.chainId}`)} />
+            {canFill(w.chainId) ? (
+              <PrimaryButton title={`מילוי עגלה ב${w.name}`} onPress={() => router.push(`/fill?chain=${w.chainId}`)} />
+            ) : (
+              <Banner tone="warning">{noFillText(w.name)}</Banner>
+            )}
             {quote.split &&
-              quote.split.parts.map((p) => (
-                <TextButton key={p.chainId} title={`מילוי החלק של ${p.name} בפיצול`} onPress={() => router.push(`/fill?chain=${p.chainId}&part=1`)} />
-              ))}
+              quote.split.parts.map((p) =>
+                canFill(p.chainId) ? (
+                  <TextButton key={p.chainId} title={`מילוי החלק של ${p.name} בפיצול`} onPress={() => router.push(`/fill?chain=${p.chainId}&part=1`)} />
+                ) : (
+                  <T key={p.chainId} variant="footnote" color={c.textSecondary}>
+                    {noFillText(p.name)}
+                  </T>
+                ),
+              )}
           </>
         ) : (
           <T variant="footnote" color={c.textSecondary} style={{ textAlign: "center" }}>

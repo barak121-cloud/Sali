@@ -43,11 +43,15 @@ const MIN_FEED_ITEMS = 1000;
 const DEFAULT_DAILY_CALLS = 400;
 const DEFAULT_DAILY_MESSAGES = 50;
 
-const VERSION = "0.3.0";
+const VERSION = "0.3.1";
 const ANTHROPIC_URL = "https://api.anthropic.com/v1/messages";
 const ANTHROPIC_VERSION = "2023-06-01";
-const MAX_BODY_BYTES = 64 * 1024;
-const FORWARDED_FIELDS = ["model", "max_tokens", "system", "messages", "tools", "tool_choice", "temperature", "stop_sequences"];
+// A conversation with tool rounds and thinking blocks grows each round; cost is bounded by the
+// daily caps and max_tokens, not by this limit.
+const MAX_BODY_BYTES = 256 * 1024;
+const FORWARDED_FIELDS = ["model", "max_tokens", "system", "messages", "tools", "tool_choice", "stop_sequences", "thinking", "output_config"];
+const THINKING_TYPES = ["adaptive", "between_tools", "disabled"];
+const EFFORTS = ["low", "medium", "high"];
 
 type FetchLike = (input: string, init: RequestInit) => Promise<Response>;
 
@@ -113,7 +117,7 @@ async function feedLooksRight(buf: ArrayBuffer, chain: string): Promise<boolean>
 function cors(env: Env): Record<string, string> {
   return {
     "access-control-allow-origin": env.ALLOWED_ORIGIN || "*",
-    "access-control-allow-headers": "content-type, x-sali-device, x-sali-upload, x-sali-meta",
+    "access-control-allow-headers": "content-type, x-sali-device, x-sali-upload, x-sali-meta, x-sali-turn",
     "access-control-allow-methods": "POST, GET, PUT, OPTIONS",
   };
 }
@@ -163,9 +167,26 @@ export async function handle(req: Request, env: Env, doFetch: FetchLike = fetch)
   for (const k of FORWARDED_FIELDS) if (k in body) forwarded[k] = body[k];
   forwarded.max_tokens = Math.min(Number(body.max_tokens) || cap, cap);
   if ("tools" in forwarded) forwarded.tools = customToolsOnly(forwarded.tools);
+  // Thinking and effort: only the plain settings, so a device cannot raise cost beyond "high".
+  if ("thinking" in forwarded) {
+    const t = forwarded.thinking as { type?: string } | null;
+    if (!t || typeof t !== "object" || !THINKING_TYPES.includes(String(t.type))) delete forwarded.thinking;
+    else forwarded.thinking = { type: t.type };
+  }
+  if ("output_config" in forwarded) {
+    const e = (forwarded.output_config as { effort?: string } | null)?.effort;
+    if (e && EFFORTS.includes(e)) forwarded.output_config = { effort: e };
+    else delete forwarded.output_config;
+  }
   if (!Array.isArray(forwarded.messages)) return json(400, { error: "messages_required" }, env);
   const turn = req.headers.get("x-sali-turn") || `call-${Date.now()}-${Math.random()}`;
-  if (!(await underDailyCap(env, token, turn))) return json(429, { error: "daily_cap" }, env);
+  let allowed: boolean;
+  try {
+    allowed = await underDailyCap(env, token, turn);
+  } catch {
+    return json(503, { error: "cap_store_unavailable" }, env);
+  }
+  if (!allowed) return json(429, { error: "daily_cap" }, env);
 
   const upstream = await doFetch(ANTHROPIC_URL, {
     method: "POST",
@@ -176,6 +197,20 @@ export async function handle(req: Request, env: Env, doFetch: FetchLike = fetch)
     },
     body: JSON.stringify(forwarded),
   });
+  if (!upstream.ok) {
+    // Anthropic's own errors go back as 502 with their type and message, so the app never takes
+    // an upstream 401 or 429 for its own "wrong code" or "daily cap" (no request body is kept).
+    let type = "";
+    let message = "";
+    try {
+      const j = (await upstream.json()) as { error?: { type?: string; message?: string } };
+      type = j.error?.type ?? "";
+      message = (j.error?.message ?? "").slice(0, 300);
+    } catch {
+      /* not JSON */
+    }
+    return json(502, { error: "upstream", status: upstream.status, type, message }, env);
+  }
   return new Response(upstream.body, {
     status: upstream.status,
     headers: { "content-type": upstream.headers.get("content-type") ?? "application/json", "x-content-type-options": "nosniff", ...cors(env) },

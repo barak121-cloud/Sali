@@ -17,3 +17,4 @@ export * from "./xmlScan.ts";
 export * from "./coverage.ts";
 export * from "./fresh.ts";
 export * from "./branches.ts";
+export * from "./botLoop.ts";

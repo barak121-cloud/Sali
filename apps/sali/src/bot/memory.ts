@@ -40,6 +40,8 @@ export interface ChatMessage {
   text: string;
   cards?: ChatCard[];
   at: number;
+  /** An error answer ("not available"…): shown, but never sent back to the model. */
+  error?: boolean;
 }
 
 export async function loadChat(): Promise<ChatMessage[]> {

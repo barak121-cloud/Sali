@@ -27,3 +27,14 @@ appId: il.sali.app
       - takeScreenshot: 12-bot-answer
       - assertNotVisible: ".*הבוט לא זמין.*"
       - assertNotVisible: ".*קוד החיבור שגוי.*"
+      # An edit: the basket changes during the turn (the case that broke on 2026-12-20).
+      - tapOn:
+          id: "chat-input"
+      - inputText: "תוסיף לסל 2 עגבניות שרי"
+      - tapOn: "שליחה"
+      - extendedWaitUntil:
+          notVisible: "חושב…"
+          timeout: 120000
+      - takeScreenshot: 13-bot-edit
+      - assertNotVisible: ".*הבוט לא זמין.*"
+      - assertNotVisible: ".*החזיר שגיאה.*"

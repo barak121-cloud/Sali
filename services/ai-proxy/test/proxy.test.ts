@@ -41,7 +41,7 @@ test("model allowlist, body checks", async () => {
   assert.equal((await handle(post({ ...ok, model: "other" }), env, spy)).status, 400);
   assert.equal((await handle(post("{not json"), env, spy)).status, 400);
   assert.equal((await handle(post({ model: "claude-haiku-5-5" }), env, spy)).status, 400);
-  assert.equal((await handle(post({ ...ok, pad: "x".repeat(70000) }), env, spy)).status, 413);
+  assert.equal((await handle(post({ ...ok, pad: "x".repeat(270000) }), env, spy)).status, 413);
 });
 
 test("forwards only allowed fields, caps max_tokens, adds the key server-side", async () => {
@@ -166,4 +166,25 @@ test("the cron starts the price-feed workflow with the GitHub token, and says so
   assert.equal(seen.url, "https://api.github.com/repos/o/r/actions/workflows/price-feed.yml/dispatches");
   assert.equal((seen.init.headers as any).authorization, "Bearer t");
   assert.deepEqual(JSON.parse(String(seen.init.body)), { ref: "main" });
+});
+
+test("thinking and effort pass through only with plain values", async () => {
+  let sent: any;
+  const spy = async (_: string, init: RequestInit) => { sent = JSON.parse(String(init.body)); return new Response("{}"); };
+  await handle(post({ ...ok, thinking: { type: "adaptive", budget_tokens: 99999 }, output_config: { effort: "low", other: 1 } }), env, spy);
+  assert.deepEqual(sent.thinking, { type: "adaptive" });
+  assert.deepEqual(sent.output_config, { effort: "low" });
+  await handle(post({ ...ok, thinking: { type: "enabled" }, output_config: { effort: "max" } }), env, spy);
+  assert.equal(sent.thinking, undefined);
+  assert.equal(sent.output_config, undefined);
+});
+
+test("an Anthropic error comes back as 502 with its type, never as the proxy's own 401/429", async () => {
+  const up = async () => new Response(JSON.stringify({ type: "error", error: { type: "invalid_request_error", message: "thinking block changed" } }), { status: 400 });
+  const res = await handle(post(ok), env, up as any);
+  assert.equal(res.status, 502);
+  const j = await res.json() as any;
+  assert.deepEqual([j.error, j.status, j.type], ["upstream", 400, "invalid_request_error"]);
+  const r401 = await handle(post(ok), env, (async () => new Response("{}", { status: 401 })) as any);
+  assert.equal(r401.status, 502);
 });

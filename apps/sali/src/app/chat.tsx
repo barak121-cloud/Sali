@@ -40,14 +40,23 @@ export default function Chat() {
   const [chat, setChat] = useState<ChatMessage[]>([]);
   const [text, setText] = useState("");
   const [busy, setBusy] = useState(false);
+  // While the keyboard is up the home-bar inset is under it; padding for it would lift the box.
+  const [kb, setKb] = useState(false);
   const memory = useRef<BotMemory | null>(null);
   const undo = useRef(new Map<string, () => void>());
   const scroll = useRef<{ scrollToEnd: (o?: { animated?: boolean }) => void } | null>(null);
 
   // When the keyboard opens, the latest messages and the text box stay in view.
   useEffect(() => {
-    const sub = Keyboard.addListener("keyboardDidShow", () => setTimeout(() => scroll.current?.scrollToEnd({ animated: true }), 50));
-    return () => sub.remove();
+    const sub = Keyboard.addListener("keyboardDidShow", () => {
+      setKb(true);
+      setTimeout(() => scroll.current?.scrollToEnd({ animated: true }), 50);
+    });
+    const hide = Keyboard.addListener("keyboardDidHide", () => setKb(false));
+    return () => {
+      sub.remove();
+      hide.remove();
+    };
   }, []);
   useEffect(() => {
     void loadChat().then(setChat);
@@ -177,7 +186,8 @@ export default function Chat() {
             delivery: fs.delivery ? { chain: fs.delivery.name, total: fs.delivery.total, fee: fs.delivery.deliveryFee, below_min_by: fs.delivery.belowMinBy } : null,
             delivery_items: fs.deliveryItemIds.map((id) => ({ item_id: id, name: names.get(id) })),
             in_store_items: fs.inStoreItemIds.map((id) => ({ item_id: id, name: names.get(id) })),
-            my_store: mine ? `${chainNames[mine.chainId]} ${mine.name}` : null,
+            // The chain only: a branch name usually names the town (rule 5).
+            my_store: mine ? chainNames[mine.chainId] : null,
             in_store_estimate_by_chain: fs.inStore.map((x) => ({ chain: x.name, estimate: x.subtotal, missing: x.missingCount })),
           },
         };
@@ -245,9 +255,18 @@ export default function Chat() {
     setBusy(true);
     const cards: ChatCard[] = [];
     let answer: string;
+    let failed = false;
     try {
       const clean = (t: string) => scrubAddressText(scrubMessage(t), appRef.current.address);
-      const history: ApiMessage[] = chat.slice(-10).map((m) => ({ role: m.role, content: clean(m.text) || "…" }));
+      // Earlier turns, without error answers and the questions they answered; short.
+      const ok: ChatMessage[] = [];
+      for (let i = 0; i < chat.length; i++) {
+        const m = chat[i];
+        if (m.error) continue;
+        if (m.role === "user" && chat[i + 1]?.error) continue;
+        ok.push(m);
+      }
+      const history: ApiMessage[] = ok.slice(-8).map((m) => ({ role: m.role, content: clean(m.text).slice(0, 800) || "…" }));
       memory.current = await loadMemory();
       answer = await runTurn(
         history,
@@ -266,8 +285,9 @@ export default function Chat() {
       if (!(e instanceof BotUnavailable && (e.message === "no-code" || e.message === "cap")))
         logProblem("עוזר", e instanceof BotUnavailable ? `${e.message} ${e.detail}` : e);
       answer = e instanceof BotUnavailable ? unavailableText(e.message, e.detail) : unavailableText("network");
+      failed = true;
     }
-    persist([...base, { role: "assistant", text: answer || "בוצע.", cards, at: Date.now() }]);
+    persist([...base, { role: "assistant", text: answer || "בוצע.", cards, at: Date.now(), ...(failed ? { error: true } : {}) }]);
     setBusy(false);
     setTimeout(() => scroll.current?.scrollToEnd({ animated: true }), 50);
   }
@@ -307,7 +327,9 @@ export default function Chat() {
           headerRight: () => (
             <TextButton
               title="ניקוי"
+              color={busy ? c.textSecondary : undefined}
               onPress={() => {
+                if (busy) return;
                 void clearChat();
                 setChat([]);
               }}
@@ -360,7 +382,7 @@ export default function Chat() {
           ))}
         </ScrollView>
       )}
-      <View style={{ flexDirection: "row", alignItems: "center", gap: space.s, padding: space.m, paddingBottom: space.m + insets.bottom }}>
+      <View style={{ flexDirection: "row", alignItems: "center", gap: space.s, padding: space.m, paddingBottom: space.m + (kb ? 0 : insets.bottom) }}>
         <TextInput
           value={text}
           onChangeText={setText}

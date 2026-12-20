@@ -6,6 +6,7 @@ import { router } from "expo-router";
 import { ArrowLeftRight, Store, Truck } from "lucide-react-native";
 import { chainNames, formatILS } from "@sali/core";
 import { useApp } from "@/state/AppState";
+import { canFill, noFillText } from "@/agent/fillSupport";
 import { Card, Separator, T, TextButton } from "@/components/ui";
 import { space, useColors } from "@/theme";
 
@@ -79,6 +80,11 @@ export function FreshSplitCard() {
         <T variant="footnote" color={c.tint}>
           {open ? "הסתרת הפריטים" : "הפריטים בכל חלק, והעברה ביניהם"}
         </T>
+        {Platform.OS === "android" && d && !canFill(d.chainId) && (
+          <T variant="footnote" color={c.textSecondary}>
+            {noFillText(d.name)}
+          </T>
+        )}
       </Pressable>
       {open && (
         <>
@@ -96,7 +102,7 @@ export function FreshSplitCard() {
       )}
       <View style={{ flexDirection: "row", gap: space.l, flexWrap: "wrap" }}>
         <TextButton title={myStore ? "החלפת הסופר הקרוב" : "בחירת הסופר הקרוב"} onPress={() => router.push("/my-store")} />
-        {Platform.OS === "android" && d && (
+        {Platform.OS === "android" && d && canFill(d.chainId) && (
           <TextButton title={`מילוי משלוח היבש ב${d.name}`} onPress={() => router.push(`/fill?chain=${d.chainId}&only=delivery`)} />
         )}
       </View>

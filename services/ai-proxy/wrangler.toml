@@ -11,7 +11,7 @@ enabled = false
 
 [vars]
 ALLOWED_MODELS = "claude-haiku-5-5,claude-sonnet-5-5"
-MAX_TOKENS_CAP = "2048"
+MAX_TOKENS_CAP = "8192"
 # Browsers may read answers only from the web app. The Android app sends no Origin header,
 # so this does not affect it. Device tokens are still the real gate.
 ALLOWED_ORIGIN = "https://sali-app.barak121.workers.dev"

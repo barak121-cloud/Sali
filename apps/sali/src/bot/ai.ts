@@ -26,7 +26,12 @@ export async function errorDetail(r: Response): Promise<string> {
     const t = (await r.text()).slice(0, 2000);
     const j = JSON.parse(t) as { error?: string | { type?: string; message?: string } };
     const e = j.error;
-    if (typeof e === "string") return e.slice(0, 80);
+    if (typeof e === "string") {
+      // The proxy wraps Anthropic's errors: {error:"upstream", status, type, message}.
+      const u = j as { status?: number; type?: string; message?: string };
+      if (e === "upstream") return `${u.status ?? ""} ${u.type ?? ""}${u.message ? `: ${u.message}` : ""}`.trim().slice(0, 140);
+      return e.slice(0, 80);
+    }
     if (e && typeof e === "object") return `${e.type ?? ""}${e.message ? `: ${e.message}` : ""}`.slice(0, 120);
     return "";
   } catch {
@@ -51,6 +56,8 @@ export async function resolveWithBot(payload: unknown): Promise<unknown> {
       system: RESOLVE_SYSTEM,
       tools: [RESOLVE_TOOL],
       tool_choice: { type: "tool", name: RESOLVE_TOOL.name },
+      // Haiku 5.5 thinks by default, and a forced tool choice needs thinking off.
+      thinking: { type: "disabled" },
       messages: [{ role: "user", content: JSON.stringify(payload) }],
     }),
   });

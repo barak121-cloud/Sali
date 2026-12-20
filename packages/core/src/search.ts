@@ -51,6 +51,26 @@ export function buildSearchIndex(feeds: StoreFeed[]): Indexed[] {
   return rows;
 }
 
+/** buildSearchIndex in steps with a pause between them (77k rows froze the phone ~2 s). */
+export async function buildSearchIndexAsync(feeds: StoreFeed[], pause: () => Promise<void>, every = 3000): Promise<Indexed[]> {
+  const rows: Indexed[] = [];
+  let n = 0;
+  for (const f of feeds) {
+    for (const item of f.items.values()) {
+      const shared = isSharedBarcode(item.code);
+      rows.push({
+        key: shared ? item.code : `${f.chainId}:${item.code}`,
+        codeChain: shared ? undefined : f.chainId,
+        item,
+        chainId: f.chainId,
+        norm: normalize(`${item.name} ${item.maker}`),
+      });
+      if (++n % every === 0) await pause();
+    }
+  }
+  return rows;
+}
+
 export function search(index: Indexed[], query: string, limit: number = config.searchLimit): SearchHit[] {
   const q = query.trim();
   if (!q) return [];

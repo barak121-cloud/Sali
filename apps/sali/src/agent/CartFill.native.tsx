@@ -3,7 +3,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 // Adds every basket item with its quantity, offers an approved substitute for a missing
 // item, reads the cart total and compares it with the quote, then stops before payment.
 import React, { useEffect, useMemo, useRef, useState } from "react";
-import { Pressable, ScrollView, TextInput, View } from "react-native";
+import { Pressable, ScrollView, TextInput, useWindowDimensions, View } from "react-native";
 import { WebView as RNWebView, type WebViewMessageEvent } from "react-native-webview";
 import * as Clipboard from "expo-clipboard";
 import { Check, CircleAlert, CircleX, Loader } from "lucide-react-native";
@@ -23,6 +23,7 @@ interface Candidate { productCode: string; name: string; price: number | null; s
 type Phase = "loading" | "login" | "ready" | "filling" | "confirm-replace" | "review" | "checking" | "done" | "stopped";
 
 export default function CartFill({ chainId, splitPart = false, saveOnly = false, deliveryOnly = false }: { chainId: string; splitPart?: boolean; saveOnly?: boolean; deliveryOnly?: boolean }) {
+  const { height: windowHeight } = useWindowDimensions();
   const c = useColors();
   const insets = useSafeAreaInsets();
   const { basket, quote, setQty: setBasketQty, saveCartAsBasket, replaceBasket, setFillActive, freshSplit } = useApp();
@@ -397,7 +398,7 @@ export default function CartFill({ chainId, splitPart = false, saveOnly = false,
         />
       </View>
       <ScrollView
-        style={view === "site" ? { height: 0, maxHeight: 0 } : { maxHeight: phase === "loading" || phase === "login" ? 160 : 420 }}
+        style={view === "site" ? { height: 0, maxHeight: 0 } : { maxHeight: phase === "loading" || phase === "login" ? 160 : Math.round(windowHeight * 0.5) }}
         contentContainerStyle={{ padding: space.m, gap: space.s }}
       >
         {notice && <Banner tone="warning">{notice}</Banner>}
