@@ -9,6 +9,7 @@ const PROXY = "https://sali.barak121.workers.dev";
 const code = process.env.SALI_CONNECTION_CODE ?? "";
 let failed = false;
 
+let creditNoted = false;
 async function post(label: string, body: unknown, turn: string): Promise<any> {
   const t = Date.now();
   const r = await fetch(`${PROXY}/v1/messages`, {
@@ -30,6 +31,11 @@ async function post(label: string, body: unknown, turn: string): Promise<any> {
       : `${j.error.type}: ${j.error.message}`
     : "";
   console.log(`${label}: HTTP ${r.status} in ${Date.now() - t} ms${err ? ` · ${err}` : ""}${j?.stop_reason ? ` · stop ${j.stop_reason}` : ""}`);
+  // A clear headline in the failure e-mail and the run page when the cause is the account.
+  if (/credit balance/i.test(err) && !creditNoted) {
+    creditNoted = true;
+    console.log("::error title=Anthropic account has no credit::The code and the proxy work; Anthropic refuses every call until credits are added (console.anthropic.com → Plans & Billing).");
+  }
   if (!r.ok) failed = true;
   return r.ok ? j : null;
 }
