@@ -93,7 +93,9 @@ jobs:
             sleep 8
             adb shell "dumpsys connectivity | grep -m1 -oE 'Active default network: [0-9]+|type: WIFI|type: MOBILE'" || true
             mkdir -p e2e-screens
-            cd e2e-screens && maestro test ../apps/sali/e2e --format junit --output ../e2e-report.xml -e CODE="$CODE" || echo "MAESTRO_FAILED=1" >> "$GITHUB_ENV"
+            # One flow at a time, so the log shows which step of which flow failed (the connection
+            # code comes from a secret, which GitHub masks in the log).
+            cd e2e-screens && for f in ../apps/sali/e2e/flows/0*.yaml; do n=$(basename $f .yaml); echo "=== $n"; maestro test "$f" --format junit --output "../e2e-$n.xml" -e CODE="$CODE" > "../e2e-$n.txt" 2>&1; rc=$?; grep -vE '^[[:space:]]*$' "../e2e-$n.txt" | tail -40; rm -f "../e2e-$n.txt"; [ $rc -eq 0 ] || echo "MAESTRO_FAILED=1" >> "$GITHUB_ENV"; done
             adb logcat -d -s ReactNativeJS:V AndroidRuntime:E > e2e-logcat.txt || true
 
       # Only the screenshots, the report and the app's JS log: Maestro's own debug folder
@@ -104,7 +106,7 @@ jobs:
           name: e2e-screens
           path: |
             e2e-screens/*.png
-            e2e-report.xml
+            e2e-0*.xml
             e2e-logcat.txt
           if-no-files-found: warn
 
@@ -118,7 +120,7 @@ jobs:
           ls e2e-screens/*.png >/dev/null 2>&1 || exit 0
           dir=$(mktemp -d)
           cp e2e-screens/*.png "$dir"/
-          [ -f e2e-report.xml ] && cp e2e-report.xml "$dir"/
+          cp e2e-0*.xml "$dir"/ 2>/dev/null || true
           cd "$dir"
           git init -q -b e2e-results
           git config user.name "sali-e2e"
@@ -138,5 +140,5 @@ jobs:
       - name: Result
         if: always()
         run: |
-          if [ -f e2e-report.xml ]; then grep -oE '<testcase[^>]*name="[^"]*"|<failure[^>]*message="[^"]*"' e2e-report.xml | sed 's/<testcase.*name=/flow: /; s/<failure.*message=/  FAILED: /' | tee -a "$GITHUB_STEP_SUMMARY"; fi
+          for x in e2e-0*.xml; do [ -f "$x" ] && grep -ohE '<testcase[^>]*name="[^"]*"|<failure[^>]*message="[^"]*"' "$x" | sed 's/<testcase.*name=/flow: /; s/<failure.*message=/  FAILED: /' | tee -a "$GITHUB_STEP_SUMMARY"; done
           if [ "${MAESTRO_FAILED:-0}" = "1" ]; then exit 1; fi
