@@ -1,0 +1,45 @@
+{
+ "checkedAt": "2026-12-26T20:25:28Z",
+ "event": "workflow_run",
+ "feed": {
+  "status": 200,
+  "cors": "*",
+  "stores": [
+   {
+    "chainId": "rami-levy",
+    "ok": true,
+    "items": 11865,
+    "updatedAt": "2026-12-25T22:10:00+00:00",
+    "error": null
+   },
+   {
+    "chainId": "shufersal",
+    "ok": true,
+    "items": 15550,
+    "updatedAt": "2026-12-26T01:40:00+00:00",
+    "error": null
+   }
+  ]
+ },
+ "app": {
+  "status": 200,
+  "rtl": true,
+  "manifest": true,
+  "csp": true,
+  "spaFallback": true
+ },
+ "proxy": {
+  "status": 200,
+  "ok": true,
+  "version": "0.3.1",
+  "keyConfigured": true,
+  "feedStore": true,
+  "uploadCodeConfigured": true,
+  "dispatchConfigured": true,
+  "lastDispatch": {
+   "at": "2026-12-26T20:23:38.941Z",
+   "status": 204
+  },
+  "unknownDevice": 401
+ }
+}
