@@ -1,0 +1,73 @@
+{
+ "v": 1,
+ "generatedAt": "2027-01-02T18:24:40+00:00",
+ "stores": [
+  {
+   "chainId": "rami-levy",
+   "chain": "רמי לוי",
+   "storeId": "042",
+   "ok": true,
+   "items": 11832,
+   "seconds": 8.2,
+   "sourceFile": "PriceFull7290058140886-001-042-20270102-001004.xml",
+   "sourceAt": "2027-01-01T22:10:00+00:00",
+   "deltaFiles": [
+    "Price7290058140886-001-042-20270102-070011.xml",
+    "Price7290058140886-001-042-20270102-080001.xml",
+    "Price7290058140886-001-042-20270102-090012.xml"
+   ],
+   "deltaAt": "2027-01-02T07:00:00+00:00",
+   "promosRaw": 2573,
+   "promos": 153,
+   "storeName": "לוד",
+   "tried": [
+    {
+     "storeId": "039",
+     "ok": false,
+     "sourceAt": null,
+     "items": null,
+     "error": "RuntimeError: no file downloaded (blocked, empty listing, or none published today)"
+    },
+    {
+     "storeId": "042",
+     "ok": true,
+     "sourceAt": "2027-01-01T22:10:00+00:00",
+     "items": 11832,
+     "error": null
+    }
+   ],
+   "stale": false,
+   "builtAt": "2027-01-02T18:24:40+00:00",
+   "updatedAt": "2027-01-01T22:10:00+00:00"
+  },
+  {
+   "chainId": "shufersal",
+   "chain": "שופרסל",
+   "storeId": "413",
+   "ok": true,
+   "items": 15528,
+   "seconds": 2.2,
+   "sourceFile": "PriceFull7290027600007-002-413-20270102-192010.xml",
+   "sourceAt": "2027-01-02T17:20:00+00:00",
+   "deltaFiles": [
+    "Price7290027600007-002-413-20270102-024000.xml"
+   ],
+   "deltaAt": "2027-01-02T00:40:00+00:00",
+   "promosRaw": 728,
+   "promos": 95,
+   "storeName": "שופרסל ONLINE",
+   "tried": [
+    {
+     "storeId": "413",
+     "ok": true,
+     "sourceAt": "2027-01-02T17:20:00+00:00",
+     "items": 15528,
+     "error": null
+    }
+   ],
+   "stale": false,
+   "builtAt": "2027-01-02T18:24:40+00:00",
+   "updatedAt": "2027-01-02T17:20:00+00:00"
+  }
+ ]
+}

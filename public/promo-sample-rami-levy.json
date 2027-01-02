@@ -1,0 +1,1592 @@
+{
+ "stats": {
+  "rewardtype": [
+   [
+    "",
+    2573
+   ]
+  ],
+  "discounttype": [
+   [
+    "",
+    2269
+   ],
+   [
+    "0",
+    296
+   ],
+   [
+    "1",
+    8
+   ]
+  ],
+  "minqty": [
+   [
+    "",
+    2573
+   ]
+  ],
+  "allowmultiplediscounts": [
+   [
+    "0",
+    2573
+   ]
+  ],
+  "additionaliscoupon": [
+   [
+    "0",
+    2233
+   ],
+   [
+    "1",
+    340
+   ]
+  ],
+  "additionalgiftcount": [
+   [
+    "",
+    2573
+   ]
+  ],
+  "additionalistotal": [
+   [
+    "",
+    2573
+   ]
+  ],
+  "isweightedpromo": [
+   [
+    "",
+    2573
+   ]
+  ],
+  "minnoofitemofered": [
+   [
+    "",
+    2573
+   ]
+  ],
+  "clubs": [
+   [
+    "0",
+    2547
+   ],
+   [
+    "((2=מועדון לקוחות אשראי))&(3=תווי זיכוי מימוש|3=עיגול אגורות|3=מולטיפס תו רמי לוי)",
+    8
+   ],
+   [
+    "((1=מועדון שיווק   השקמה|1=מועדון לקוחות אשראי))&(3=ישראכרט מגנטי|3=תווי זיכוי מימוש|3=עיגול אגורות)",
+    8
+   ],
+   [
+    "(1=מועדון שיווק   השקמה|1=מועדון חברתי)",
+    7
+   ],
+   [
+    "((1=מועדון שיווק   השקמה|1=מועדון לקוחות אשראי))&(3=תווי זיכוי מימוש|3=עיגול אגורות|3=מולטיפס תו רמי לוי)",
+    2
+   ],
+   [
+    "((2=מועדון לקוחות אשראי))&(3=ישראכרט מגנטי|3=תווי זיכוי מימוש|3=עיגול אגורות|3=מולטיפס תו רמי לוי)",
+    1
+   ]
+  ],
+  "itemsPerPromo": [
+   [
+    1,
+    1177
+   ],
+   [
+    2,
+    423
+   ],
+   [
+    3,
+    256
+   ],
+   [
+    4,
+    187
+   ],
+   [
+    10,
+    183
+   ],
+   [
+    5,
+    123
+   ],
+   [
+    6,
+    92
+   ],
+   [
+    7,
+    55
+   ],
+   [
+    8,
+    53
+   ],
+   [
+    9,
+    24
+   ]
+  ],
+  "fieldNames": [
+   [
+    "promotionupdatetime",
+    2573
+   ],
+   [
+    "allowmultiplediscounts",
+    2573
+   ],
+   [
+    "promotionid",
+    2573
+   ],
+   [
+    "promotiondescription",
+    2573
+   ],
+   [
+    "promotionstartdatetime",
+    2573
+   ],
+   [
+    "promotionenddatetime",
+    2573
+   ],
+   [
+    "promotionstarthour",
+    2573
+   ],
+   [
+    "promotionendhour",
+    2573
+   ],
+   [
+    "promotiondays",
+    2573
+   ],
+   [
+    "redemptionlimit",
+    2573
+   ],
+   [
+    "minnoofitemoffered",
+    2573
+   ],
+   [
+    "isgiftitem",
+    2573
+   ],
+   [
+    "additionaliscoupon",
+    2573
+   ],
+   [
+    "additionalrestrictions",
+    2573
+   ],
+   [
+    "remarks",
+    2573
+   ],
+   [
+    "groupid",
+    2573
+   ],
+   [
+    "minpurchaseamount",
+    2573
+   ],
+   [
+    "discounttype",
+    2573
+   ]
+  ],
+  "itemFieldNames": [
+   [
+    "itemcode",
+    2573
+   ],
+   [
+    "itemtype",
+    2573
+   ],
+   [
+    "rewardtype",
+    2573
+   ],
+   [
+    "minqty",
+    2573
+   ],
+   [
+    "maxqty",
+    2573
+   ],
+   [
+    "discountrate",
+    2573
+   ],
+   [
+    "discountedprice",
+    2573
+   ],
+   [
+    "discountedpricepermida",
+    2573
+   ],
+   [
+    "bisweighted",
+    2573
+   ]
+  ]
+ },
+ "sample": [
+  {
+   "fields": {
+    "promotionupdatetime": "2026-12-28T00:00:00.000",
+    "allowmultiplediscounts": "0",
+    "promotionid": "0001414462",
+    "promotiondescription": "מנגו ב19.9 מוגבל ל3",
+    "promotionstartdatetime": "2026-12-28T08:42:00.000",
+    "promotionenddatetime": "2027-01-02T23:59:00.000",
+    "promotionstarthour": "08:42:00.000",
+    "promotionendhour": "23:59:00.000",
+    "promotiondays": "",
+    "redemptionlimit": "3",
+    "minnoofitemoffered": "10",
+    "isgiftitem": "",
+    "additionaliscoupon": "0",
+    "additionalrestrictions": "",
+    "remarks": "",
+    "groupid": "1",
+    "minpurchaseamount": "0.00",
+    "discounttype": ""
+   },
+   "items": [
+    {
+     "itemcode": "7290000000118",
+     "itemtype": "1",
+     "rewardtype": "3",
+     "minqty": "0.010",
+     "maxqty": "3",
+     "discountrate": "",
+     "discountedprice": "19.90",
+     "discountedpricepermida": "19.900",
+     "bisweighted": "1"
+    }
+   ],
+   "clubs": [
+    "0"
+   ]
+  },
+  {
+   "fields": {
+    "promotionupdatetime": "2026-12-17T00:00:00.000",
+    "allowmultiplediscounts": "0",
+    "promotionid": "0001422728",
+    "promotiondescription": "ממרח צוקטה שנה טובה 850 גרם ב18.90",
+    "promotionstartdatetime": "2026-08-17T00:00:00.000",
+    "promotionenddatetime": "2027-01-30T23:59:00.000",
+    "promotionstarthour": "",
+    "promotionendhour": "",
+    "promotiondays": "",
+    "redemptionlimit": "",
+    "minnoofitemoffered": "10",
+    "isgiftitem": "1",
+    "additionaliscoupon": "0",
+    "additionalrestrictions": "",
+    "remarks": "",
+    "groupid": "1",
+    "minpurchaseamount": "0.00",
+    "discounttype": ""
+   },
+   "items": [
+    {
+     "itemcode": "7290122635744",
+     "itemtype": "1",
+     "rewardtype": "3",
+     "minqty": "1",
+     "maxqty": "",
+     "discountrate": "32.26",
+     "discountedprice": "18.90",
+     "discountedpricepermida": "2.224",
+     "bisweighted": "0"
+    }
+   ],
+   "clubs": [
+    "0"
+   ]
+  },
+  {
+   "fields": {
+    "promotionupdatetime": "2026-12-23T00:00:00.000",
+    "allowmultiplediscounts": "0",
+    "promotionid": "0001432497",
+    "promotiondescription": "פיצה מרגריטה קפואה 330 גרם ב9.90",
+    "promotionstartdatetime": "2026-11-17T00:00:00.000",
+    "promotionenddatetime": "2027-01-02T23:59:00.000",
+    "promotionstarthour": "",
+    "promotionendhour": "",
+    "promotiondays": "",
+    "redemptionlimit": "",
+    "minnoofitemoffered": "10",
+    "isgiftitem": "1",
+    "additionaliscoupon": "0",
+    "additionalrestrictions": "",
+    "remarks": "",
+    "groupid": "1",
+    "minpurchaseamount": "0.00",
+    "discounttype": ""
+   },
+   "items": [
+    {
+     "itemcode": "7290120871557",
+     "itemtype": "1",
+     "rewardtype": "3",
+     "minqty": "1",
+     "maxqty": "",
+     "discountrate": "28.78",
+     "discountedprice": "9.90",
+     "discountedpricepermida": "3.000",
+     "bisweighted": "0"
+    }
+   ],
+   "clubs": [
+    "0"
+   ]
+  },
+  {
+   "fields": {
+    "promotionupdatetime": "2026-12-22T00:00:00.000",
+    "allowmultiplediscounts": "0",
+    "promotionid": "0001408584",
+    "promotiondescription": "סט מצעים קיץ גרזי יחיד/זוגי ב29.90 ש ח",
+    "promotionstartdatetime": "2026-04-30T00:00:00.000",
+    "promotionenddatetime": "2027-03-31T23:59:00.000",
+    "promotionstarthour": "",
+    "promotionendhour": "",
+    "promotiondays": "",
+    "redemptionlimit": "",
+    "minnoofitemoffered": "10",
+    "isgiftitem": "1",
+    "additionaliscoupon": "0",
+    "additionalrestrictions": "",
+    "remarks": "",
+    "groupid": "1",
+    "minpurchaseamount": "0.00",
+    "discounttype": ""
+   },
+   "items": [
+    {
+     "itemcode": "7297623510747",
+     "itemtype": "1",
+     "rewardtype": "3",
+     "minqty": "1",
+     "maxqty": "",
+     "discountrate": "25.06",
+     "discountedprice": "29.90",
+     "discountedpricepermida": "29.900",
+     "bisweighted": "0"
+    },
+    {
+     "itemcode": "7297623510754",
+     "itemtype": "1",
+     "rewardtype": "3",
+     "minqty": "1",
+     "maxqty": "",
+     "discountrate": "25.06",
+     "discountedprice": "29.90",
+     "discountedpricepermida": "29.900",
+     "bisweighted": "0"
+    }
+   ],
+   "clubs": [
+    "0"
+   ]
+  },
+  {
+   "fields": {
+    "promotionupdatetime": "2026-12-22T00:00:00.000",
+    "allowmultiplediscounts": "0",
+    "promotionid": "0001427168",
+    "promotiondescription": "זוג ציפיות ג רזי 70*50 ס מ ב9.90 ש ח",
+    "promotionstartdatetime": "2026-10-04T00:00:00.000",
+    "promotionenddatetime": "2027-03-31T23:59:00.000",
+    "promotionstarthour": "",
+    "promotionendhour": "",
+    "promotiondays": "",
+    "redemptionlimit": "",
+    "minnoofitemoffered": "10",
+    "isgiftitem": "1",
+    "additionaliscoupon": "0",
+    "additionalrestrictions": "",
+    "remarks": "",
+    "groupid": "1",
+    "minpurchaseamount": "0.00",
+    "discounttype": ""
+   },
+   "items": [
+    {
+     "itemcode": "7297623510167",
+     "itemtype": "1",
+     "rewardtype": "3",
+     "minqty": "1",
+     "maxqty": "",
+     "discountrate": "33.56",
+     "discountedprice": "9.90",
+     "discountedpricepermida": "9.900",
+     "bisweighted": "0"
+    }
+   ],
+   "clubs": [
+    "0"
+   ]
+  },
+  {
+   "fields": {
+    "promotionupdatetime": "2026-12-20T00:00:00.000",
+    "allowmultiplediscounts": "0",
+    "promotionid": "0001436070",
+    "promotiondescription": "פריניב מיץ תפוזים מרכז 1לי ב7.90 כולל",
+    "promotionstartdatetime": "2026-12-20T00:00:00.000",
+    "promotionenddatetime": "2027-01-02T23:59:00.000",
+    "promotionstarthour": "",
+    "promotionendhour": "",
+    "promotiondays": "",
+    "redemptionlimit": "",
+    "minnoofitemoffered": "10",
+    "isgiftitem": "1",
+    "additionaliscoupon": "0",
+    "additionalrestrictions": "",
+    "remarks": "",
+    "groupid": "1",
+    "minpurchaseamount": "0.00",
+    "discounttype": ""
+   },
+   "items": [
+    {
+     "itemcode": "7290016682441",
+     "itemtype": "1",
+     "rewardtype": "3",
+     "minqty": "1",
+     "maxqty": "",
+     "discountrate": "43.17",
+     "discountedprice": "7.90",
+     "discountedpricepermida": "7.900",
+     "bisweighted": "0"
+    }
+   ],
+   "clubs": [
+    "0"
+   ]
+  },
+  {
+   "fields": {
+    "promotionupdatetime": "2026-12-22T00:00:00.000",
+    "allowmultiplediscounts": "0",
+    "promotionid": "0001431112",
+    "promotiondescription": "טקילה קלאסה אזול 500 מ ל ב399.90 מעל 75",
+    "promotionstartdatetime": "2026-11-03T00:00:00.000",
+    "promotionenddatetime": "2027-01-02T10:58:00.000",
+    "promotionstarthour": "00:00:00.000",
+    "promotionendhour": "10:58:00.000",
+    "promotiondays": "",
+    "redemptionlimit": "2",
+    "minnoofitemoffered": "10",
+    "isgiftitem": "1",
+    "additionaliscoupon": "0",
+    "additionalrestrictions": "",
+    "remarks": "",
+    "groupid": "1",
+    "minpurchaseamount": "75.00",
+    "discounttype": ""
+   },
+   "items": [
+    {
+     "itemcode": "1230000130127",
+     "itemtype": "1",
+     "rewardtype": "3",
+     "minqty": "1",
+     "maxqty": "",
+     "discountrate": "19.86",
+     "discountedprice": "399.90",
+     "discountedpricepermida": "79.980",
+     "bisweighted": "0"
+    }
+   ],
+   "clubs": [
+    "0"
+   ]
+  },
+  {
+   "fields": {
+    "promotionupdatetime": "2026-12-28T00:00:00.000",
+    "allowmultiplediscounts": "0",
+    "promotionid": "0001384452",
+    "promotiondescription": "שום יבש יבוא רמי לוי ב2.9 מוגבל ל3",
+    "promotionstartdatetime": "2026-12-28T01:41:00.000",
+    "promotionenddatetime": "2027-01-02T23:59:00.000",
+    "promotionstarthour": "01:41:00.000",
+    "promotionendhour": "23:59:00.000",
+    "promotiondays": "",
+    "redemptionlimit": "3",
+    "minnoofitemoffered": "10",
+    "isgiftitem": "1",
+    "additionaliscoupon": "0",
+    "additionalrestrictions": "",
+    "remarks": "",
+    "groupid": "1",
+    "minpurchaseamount": "0.00",
+    "discounttype": ""
+   },
+   "items": [
+    {
+     "itemcode": "7290000000411",
+     "itemtype": "1",
+     "rewardtype": "3",
+     "minqty": "1",
+     "maxqty": "",
+     "discountrate": "50.85",
+     "discountedprice": "2.90",
+     "discountedpricepermida": "2.900",
+     "bisweighted": "0"
+    }
+   ],
+   "clubs": [
+    "0"
+   ]
+  },
+  {
+   "fields": {
+    "promotionupdatetime": "2026-12-28T00:00:00.000",
+    "allowmultiplediscounts": "0",
+    "promotionid": "0001437164",
+    "promotiondescription": "שום קלוף 1 ק ג 2ב30 מו2",
+    "promotionstartdatetime": "2026-12-28T00:00:00.000",
+    "promotionenddatetime": "2027-01-02T23:59:00.000",
+    "promotionstarthour": "",
+    "promotionendhour": "",
+    "promotiondays": "",
+    "redemptionlimit": "1",
+    "minnoofitemoffered": "10",
+    "isgiftitem": "2",
+    "additionaliscoupon": "0",
+    "additionalrestrictions": "",
+    "remarks": "",
+    "groupid": "1",
+    "minpurchaseamount": "0.00",
+    "discounttype": ""
+   },
+   "items": [
+    {
+     "itemcode": "6902412100733",
+     "itemtype": "1",
+     "rewardtype": "10",
+     "minqty": "2",
+     "maxqty": "",
+     "discountrate": "39.76",
+     "discountedprice": "30.00",
+     "discountedpricepermida": "15.000",
+     "bisweighted": "0"
+    },
+    {
+     "itemcode": "7290118669197",
+     "itemtype": "1",
+     "rewardtype": "10",
+     "minqty": "2",
+     "maxqty": "",
+     "discountrate": "39.76",
+     "discountedprice": "30.00",
+     "discountedpricepermida": "15.000",
+     "bisweighted": "0"
+    }
+   ],
+   "clubs": [
+    "0"
+   ]
+  },
+  {
+   "fields": {
+    "promotionupdatetime": "2026-12-22T00:00:00.000",
+    "allowmultiplediscounts": "0",
+    "promotionid": "0001423651",
+    "promotiondescription": "עוגיות אורגניות נטורפוד 250גרם 2ב28.90",
+    "promotionstartdatetime": "2026-08-25T00:00:00.000",
+    "promotionenddatetime": "2027-01-02T23:59:00.000",
+    "promotionstarthour": "",
+    "promotionendhour": "",
+    "promotiondays": "",
+    "redemptionlimit": "",
+    "minnoofitemoffered": "10",
+    "isgiftitem": "2",
+    "additionaliscoupon": "0",
+    "additionalrestrictions": "",
+    "remarks": "",
+    "groupid": "1",
+    "minpurchaseamount": "0.00",
+    "discounttype": ""
+   },
+   "items": [
+    {
+     "itemcode": "80083665",
+     "itemtype": "1",
+     "rewardtype": "10",
+     "minqty": "2",
+     "maxqty": "",
+     "discountrate": "9.12",
+     "discountedprice": "28.90",
+     "discountedpricepermida": "5.780",
+     "bisweighted": "0"
+    },
+    {
+     "itemcode": "7290017894317",
+     "itemtype": "1",
+     "rewardtype": "10",
+     "minqty": "2",
+     "maxqty": "",
+     "discountrate": "9.12",
+     "discountedprice": "28.90",
+     "discountedpricepermida": "5.780",
+     "bisweighted": "0"
+    },
+    {
+     "itemcode": "7290017894362",
+     "itemtype": "1",
+     "rewardtype": "10",
+     "minqty": "2",
+     "maxqty": "",
+     "discountrate": "3.02",
+     "discountedprice": "28.90",
+     "discountedpricepermida": "5.780",
+     "bisweighted": "0"
+    }
+   ],
+   "clubs": [
+    "0"
+   ]
+  },
+  {
+   "fields": {
+    "promotionupdatetime": "2026-12-31T00:00:00.000",
+    "allowmultiplediscounts": "0",
+    "promotionid": "0001335085",
+    "promotiondescription": "מחבת ווד אדישן 20 ס מ מקצועית ב39.90 ש ח",
+    "promotionstartdatetime": "2024-06-17T00:00:00.000",
+    "promotionenddatetime": "2027-12-31T23:59:00.000",
+    "promotionstarthour": "",
+    "promotionendhour": "",
+    "promotiondays": "",
+    "redemptionlimit": "",
+    "minnoofitemoffered": "10",
+    "isgiftitem": "1",
+    "additionaliscoupon": "0",
+    "additionalrestrictions": "",
+    "remarks": "",
+    "groupid": "1",
+    "minpurchaseamount": "0.00",
+    "discounttype": ""
+   },
+   "items": [
+    {
+     "itemcode": "7290118072508",
+     "itemtype": "1",
+     "rewardtype": "3",
+     "minqty": "1",
+     "maxqty": "",
+     "discountrate": "20.04",
+     "discountedprice": "39.90",
+     "discountedpricepermida": "39.900",
+     "bisweighted": "0"
+    }
+   ],
+   "clubs": [
+    "0"
+   ]
+  },
+  {
+   "fields": {
+    "promotionupdatetime": "2026-12-17T00:00:00.000",
+    "allowmultiplediscounts": "0",
+    "promotionid": "0001436049",
+    "promotiondescription": "בייגלה מקלות ארוך 80 גרם קורקו 4ב10",
+    "promotionstartdatetime": "2026-12-17T00:00:00.000",
+    "promotionenddatetime": "2027-01-30T23:59:00.000",
+    "promotionstarthour": "",
+    "promotionendhour": "",
+    "promotiondays": "",
+    "redemptionlimit": "",
+    "minnoofitemoffered": "10",
+    "isgiftitem": "4",
+    "additionaliscoupon": "0",
+    "additionalrestrictions": "",
+    "remarks": "",
+    "groupid": "1",
+    "minpurchaseamount": "0.00",
+    "discounttype": ""
+   },
+   "items": [
+    {
+     "itemcode": "5941194000375",
+     "itemtype": "1",
+     "rewardtype": "1",
+     "minqty": "4",
+     "maxqty": "",
+     "discountrate": "13.79",
+     "discountedprice": "10.00",
+     "discountedpricepermida": "3.125",
+     "bisweighted": "0"
+    }
+   ],
+   "clubs": [
+    "0"
+   ]
+  },
+  {
+   "fields": {
+    "promotionupdatetime": "2026-12-17T00:00:00.000",
+    "allowmultiplediscounts": "0",
+    "promotionid": "0001436052",
+    "promotiondescription": "חליטת קרמל מלוח 25 יחידות רמי לוי 1+1",
+    "promotionstartdatetime": "2026-12-17T00:00:00.000",
+    "promotionenddatetime": "2027-01-02T23:59:00.000",
+    "promotionstarthour": "",
+    "promotionendhour": "",
+    "promotiondays": "",
+    "redemptionlimit": "",
+    "minnoofitemoffered": "10",
+    "isgiftitem": "1",
+    "additionaliscoupon": "0",
+    "additionalrestrictions": "",
+    "remarks": "",
+    "groupid": "1",
+    "minpurchaseamount": "0.00",
+    "discounttype": ""
+   },
+   "items": [
+    {
+     "itemcode": "7290119672066",
+     "itemtype": "1",
+     "rewardtype": "0",
+     "minqty": "1",
+     "maxqty": "",
+     "discountrate": "",
+     "discountedprice": "",
+     "discountedpricepermida": "",
+     "bisweighted": "0"
+    },
+    {
+     "itemcode": "7290119672066",
+     "itemtype": "1",
+     "rewardtype": "1",
+     "minqty": "1",
+     "maxqty": "",
+     "discountrate": "100.00",
+     "discountedprice": "0.00",
+     "discountedpricepermida": "0.000",
+     "bisweighted": "0"
+    }
+   ],
+   "clubs": [
+    "0"
+   ]
+  },
+  {
+   "fields": {
+    "promotionupdatetime": "2026-12-23T00:00:00.000",
+    "allowmultiplediscounts": "0",
+    "promotionid": "0001426838",
+    "promotiondescription": "אורז בסמטי 1קג 2ב22.90",
+    "promotionstartdatetime": "2026-10-04T00:00:00.000",
+    "promotionenddatetime": "2027-03-31T23:59:00.000",
+    "promotionstarthour": "",
+    "promotionendhour": "",
+    "promotiondays": "",
+    "redemptionlimit": "",
+    "minnoofitemoffered": "10",
+    "isgiftitem": "2",
+    "additionaliscoupon": "0",
+    "additionalrestrictions": "",
+    "remarks": "",
+    "groupid": "1",
+    "minpurchaseamount": "0.00",
+    "discounttype": ""
+   },
+   "items": [
+    {
+     "itemcode": "8904498502492",
+     "itemtype": "1",
+     "rewardtype": "10",
+     "minqty": "2",
+     "maxqty": "",
+     "discountrate": "17.63",
+     "discountedprice": "22.90",
+     "discountedpricepermida": "11.450",
+     "bisweighted": "0"
+    },
+    {
+     "itemcode": "8906076271530",
+     "itemtype": "1",
+     "rewardtype": "10",
+     "minqty": "2",
+     "maxqty": "",
+     "discountrate": "17.63",
+     "discountedprice": "22.90",
+     "discountedpricepermida": "11.450",
+     "bisweighted": "0"
+    }
+   ],
+   "clubs": [
+    "0"
+   ]
+  },
+  {
+   "fields": {
+    "promotionupdatetime": "2026-12-20T00:00:00.000",
+    "allowmultiplediscounts": "0",
+    "promotionid": "0001416949",
+    "promotiondescription": "פסק זמן/טעמי מארז עלית 2ב32",
+    "promotionstartdatetime": "2026-07-05T00:00:00.000",
+    "promotionenddatetime": "2027-01-02T23:59:00.000",
+    "promotionstarthour": "",
+    "promotionendhour": "",
+    "promotiondays": "",
+    "redemptionlimit": "",
+    "minnoofitemoffered": "10",
+    "isgiftitem": "2",
+    "additionaliscoupon": "0",
+    "additionalrestrictions": "",
+    "remarks": "",
+    "groupid": "1",
+    "minpurchaseamount": "0.00",
+    "discounttype": ""
+   },
+   "items": [
+    {
+     "itemcode": "7290106521650",
+     "itemtype": "1",
+     "rewardtype": "10",
+     "minqty": "2",
+     "maxqty": "",
+     "discountrate": "19.60",
+     "discountedprice": "32.00",
+     "discountedpricepermida": "8.000",
+     "bisweighted": "0"
+    },
+    {
+     "itemcode": "7290106651265",
+     "itemtype": "1",
+     "rewardtype": "10",
+     "minqty": "2",
+     "maxqty": "",
+     "discountrate": "19.60",
+     "discountedprice": "32.00",
+     "discountedpricepermida": "8.889",
+     "bisweighted": "0"
+    },
+    {
+     "itemcode": "7290119391028",
+     "itemtype": "1",
+     "rewardtype": "10",
+     "minqty": "2",
+     "maxqty": "",
+     "discountrate": "19.60",
+     "discountedprice": "32.00",
+     "discountedpricepermida": "7.619",
+     "bisweighted": "0"
+    }
+   ],
+   "clubs": [
+    "0"
+   ]
+  },
+  {
+   "fields": {
+    "promotionupdatetime": "2026-12-28T00:00:00.000",
+    "allowmultiplediscounts": "0",
+    "promotionid": "0001375143",
+    "promotiondescription": "הדום אחסון בד 38*38*76 ס מ ב49.90 ש ח",
+    "promotionstartdatetime": "2025-09-02T00:00:00.000",
+    "promotionenddatetime": "2027-01-31T23:59:00.000",
+    "promotionstarthour": "",
+    "promotionendhour": "",
+    "promotiondays": "",
+    "redemptionlimit": "",
+    "minnoofitemoffered": "10",
+    "isgiftitem": "1",
+    "additionaliscoupon": "0",
+    "additionalrestrictions": "",
+    "remarks": "",
+    "groupid": "1",
+    "minpurchaseamount": "0.00",
+    "discounttype": ""
+   },
+   "items": [
+    {
+     "itemcode": "7290121042840",
+     "itemtype": "1",
+     "rewardtype": "3",
+     "minqty": "1",
+     "maxqty": "",
+     "discountrate": "28.61",
+     "discountedprice": "49.90",
+     "discountedpricepermida": "49.900",
+     "bisweighted": "0"
+    }
+   ],
+   "clubs": [
+    "0"
+   ]
+  },
+  {
+   "fields": {
+    "promotionupdatetime": "2026-12-24T00:00:00.000",
+    "allowmultiplediscounts": "0",
+    "promotionid": "0001436823",
+    "promotiondescription": "משטח פעילות לילדים ב-29.90 ש ח אשראי",
+    "promotionstartdatetime": "2026-12-24T00:00:00.000",
+    "promotionenddatetime": "2027-12-31T23:59:00.000",
+    "promotionstarthour": "",
+    "promotionendhour": "",
+    "promotiondays": "",
+    "redemptionlimit": "",
+    "minnoofitemoffered": "10",
+    "isgiftitem": "1",
+    "additionaliscoupon": "0",
+    "additionalrestrictions": "",
+    "remarks": "",
+    "groupid": "1",
+    "minpurchaseamount": "0.00",
+    "discounttype": ""
+   },
+   "items": [
+    {
+     "itemcode": "7290124800324",
+     "itemtype": "1",
+     "rewardtype": "3",
+     "minqty": "1",
+     "maxqty": "",
+     "discountrate": "25.06",
+     "discountedprice": "29.90",
+     "discountedpricepermida": "29.900",
+     "bisweighted": "0"
+    }
+   ],
+   "clubs": [
+    "((2=מועדון לקוחות אשראי))&(3=תווי זיכוי מימוש|3=עיגול אגורות|3=מולטיפס תו רמי לוי)"
+   ]
+  },
+  {
+   "fields": {
+    "promotionupdatetime": "2026-12-28T00:00:00.000",
+    "allowmultiplediscounts": "0",
+    "promotionid": "0001375144",
+    "promotiondescription": "הדום אחסון בד 38*38*38 ס מ ב39.90 ש ח",
+    "promotionstartdatetime": "2025-09-02T00:00:00.000",
+    "promotionenddatetime": "2027-01-31T23:59:00.000",
+    "promotionstarthour": "",
+    "promotionendhour": "",
+    "promotiondays": "",
+    "redemptionlimit": "",
+    "minnoofitemoffered": "10",
+    "isgiftitem": "1",
+    "additionaliscoupon": "0",
+    "additionalrestrictions": "",
+    "remarks": "",
+    "groupid": "1",
+    "minpurchaseamount": "0.00",
+    "discounttype": ""
+   },
+   "items": [
+    {
+     "itemcode": "7290121042857",
+     "itemtype": "1",
+     "rewardtype": "3",
+     "minqty": "1",
+     "maxqty": "",
+     "discountrate": "20.04",
+     "discountedprice": "39.90",
+     "discountedpricepermida": "39.900",
+     "bisweighted": "0"
+    }
+   ],
+   "clubs": [
+    "0"
+   ]
+  },
+  {
+   "fields": {
+    "promotionupdatetime": "2026-12-20T00:00:00.000",
+    "allowmultiplediscounts": "0",
+    "promotionid": "0001430477",
+    "promotiondescription": "יוגטה גלי טעם פירות 350גר ב9.90",
+    "promotionstartdatetime": "2026-11-01T00:00:00.000",
+    "promotionenddatetime": "2027-01-02T23:59:00.000",
+    "promotionstarthour": "",
+    "promotionendhour": "",
+    "promotiondays": "",
+    "redemptionlimit": "",
+    "minnoofitemoffered": "10",
+    "isgiftitem": "1",
+    "additionaliscoupon": "0",
+    "additionalrestrictions": "",
+    "remarks": "",
+    "groupid": "1",
+    "minpurchaseamount": "0.00",
+    "discounttype": ""
+   },
+   "items": [
+    {
+     "itemcode": "7290111355288",
+     "itemtype": "1",
+     "rewardtype": "3",
+     "minqty": "1",
+     "maxqty": "",
+     "discountrate": "28.78",
+     "discountedprice": "9.90",
+     "discountedpricepermida": "2.829",
+     "bisweighted": "0"
+    }
+   ],
+   "clubs": [
+    "0"
+   ]
+  },
+  {
+   "fields": {
+    "promotionupdatetime": "2026-12-20T00:00:00.000",
+    "allowmultiplediscounts": "0",
+    "promotionid": "0001431778",
+    "promotiondescription": "אל סבון לתינוק בייבי כיף 750מ ל ב13.90",
+    "promotionstartdatetime": "2026-11-08T00:00:00.000",
+    "promotionenddatetime": "2027-01-02T23:59:00.000",
+    "promotionstarthour": "",
+    "promotionendhour": "",
+    "promotiondays": "",
+    "redemptionlimit": "",
+    "minnoofitemoffered": "10",
+    "isgiftitem": "1",
+    "additionaliscoupon": "0",
+    "additionalrestrictions": "",
+    "remarks": "",
+    "groupid": "1",
+    "minpurchaseamount": "0.00",
+    "discounttype": ""
+   },
+   "items": [
+    {
+     "itemcode": "7290108359879",
+     "itemtype": "1",
+     "rewardtype": "3",
+     "minqty": "1",
+     "maxqty": "",
+     "discountrate": "6.71",
+     "discountedprice": "13.90",
+     "discountedpricepermida": "1.853",
+     "bisweighted": "0"
+    },
+    {
+     "itemcode": "7290108359893",
+     "itemtype": "1",
+     "rewardtype": "3",
+     "minqty": "1",
+     "maxqty": "",
+     "discountrate": "6.71",
+     "discountedprice": "13.90",
+     "discountedpricepermida": "1.853",
+     "bisweighted": "0"
+    }
+   ],
+   "clubs": [
+    "0"
+   ]
+  },
+  {
+   "fields": {
+    "promotionupdatetime": "2026-12-17T00:00:00.000",
+    "allowmultiplediscounts": "0",
+    "promotionid": "0001376119",
+    "promotiondescription": "גביע קידוש + תחתית מהודר ב29.90 ש ח",
+    "promotionstartdatetime": "2025-09-15T00:00:00.000",
+    "promotionenddatetime": "2027-01-31T23:59:00.000",
+    "promotionstarthour": "",
+    "promotionendhour": "",
+    "promotiondays": "",
+    "redemptionlimit": "",
+    "minnoofitemoffered": "10",
+    "isgiftitem": "1",
+    "additionaliscoupon": "0",
+    "additionalrestrictions": "",
+    "remarks": "",
+    "groupid": "1",
+    "minpurchaseamount": "0.00",
+    "discounttype": ""
+   },
+   "items": [
+    {
+     "itemcode": "7290121042192",
+     "itemtype": "1",
+     "rewardtype": "3",
+     "minqty": "1",
+     "maxqty": "",
+     "discountrate": "25.06",
+     "discountedprice": "29.90",
+     "discountedpricepermida": "29.900",
+     "bisweighted": "0"
+    },
+    {
+     "itemcode": "7290121042208",
+     "itemtype": "1",
+     "rewardtype": "3",
+     "minqty": "1",
+     "maxqty": "",
+     "discountrate": "25.06",
+     "discountedprice": "29.90",
+     "discountedpricepermida": "29.900",
+     "bisweighted": "0"
+    },
+    {
+     "itemcode": "7290121042215",
+     "itemtype": "1",
+     "rewardtype": "3",
+     "minqty": "1",
+     "maxqty": "",
+     "discountrate": "50.08",
+     "discountedprice": "29.90",
+     "discountedpricepermida": "29.900",
+     "bisweighted": "0"
+    },
+    {
+     "itemcode": "7290121042444",
+     "itemtype": "1",
+     "rewardtype": "3",
+     "minqty": "1",
+     "maxqty": "",
+     "discountrate": "25.06",
+     "discountedprice": "29.90",
+     "discountedpricepermida": "29.900",
+     "bisweighted": "0"
+    },
+    {
+     "itemcode": "7290121042451",
+     "itemtype": "1",
+     "rewardtype": "3",
+     "minqty": "1",
+     "maxqty": "",
+     "discountrate": "50.08",
+     "discountedprice": "29.90",
+     "discountedpricepermida": "29.900",
+     "bisweighted": "0"
+    }
+   ],
+   "clubs": [
+    "0"
+   ]
+  },
+  {
+   "fields": {
+    "promotionupdatetime": "2026-12-22T00:00:00.000",
+    "allowmultiplediscounts": "0",
+    "promotionid": "0001421603",
+    "promotiondescription": "בייגלה 200 גרם רמי לוי 4ב10 מעל 75 מו8",
+    "promotionstartdatetime": "2026-08-03T00:00:00.000",
+    "promotionenddatetime": "2027-01-02T23:59:00.000",
+    "promotionstarthour": "",
+    "promotionendhour": "",
+    "promotiondays": "",
+    "redemptionlimit": "2",
+    "minnoofitemoffered": "10",
+    "isgiftitem": "4",
+    "additionaliscoupon": "0",
+    "additionalrestrictions": "",
+    "remarks": "",
+    "groupid": "1",
+    "minpurchaseamount": "75.00",
+    "discounttype": ""
+   },
+   "items": [
+    {
+     "itemcode": "0000000000000",
+     "itemtype": "0",
+     "rewardtype": "0",
+     "minqty": "1",
+     "maxqty": "",
+     "discountrate": "",
+     "discountedprice": "",
+     "discountedpricepermida": "",
+     "bisweighted": "0"
+    },
+    {
+     "itemcode": "7290017928081",
+     "itemtype": "1",
+     "rewardtype": "10",
+     "minqty": "4",
+     "maxqty": "",
+     "discountrate": "54.55",
+     "discountedprice": "10.00",
+     "discountedpricepermida": "1.250",
+     "bisweighted": "0"
+    },
+    {
+     "itemcode": "7290017928289",
+     "itemtype": "1",
+     "rewardtype": "10",
+     "minqty": "4",
+     "maxqty": "",
+     "discountrate": "54.55",
+     "discountedprice": "10.00",
+     "discountedpricepermida": "1.250",
+     "bisweighted": "0"
+    },
+    {
+     "itemcode": "7290017928487",
+     "itemtype": "1",
+     "rewardtype": "10",
+     "minqty": "4",
+     "maxqty": "",
+     "discountrate": "54.55",
+     "discountedprice": "10.00",
+     "discountedpricepermida": "1.250",
+     "bisweighted": "0"
+    }
+   ],
+   "clubs": [
+    "0"
+   ]
+  },
+  {
+   "fields": {
+    "promotionupdatetime": "2026-12-31T00:00:00.000",
+    "allowmultiplediscounts": "0",
+    "promotionid": "0001373296",
+    "promotiondescription": "מארז תחתונים קלווין קליין ב49.90",
+    "promotionstartdatetime": "2025-08-17T00:00:00.000",
+    "promotionenddatetime": "2027-03-31T23:59:00.000",
+    "promotionstarthour": "",
+    "promotionendhour": "",
+    "promotiondays": "",
+    "redemptionlimit": "",
+    "minnoofitemoffered": "10",
+    "isgiftitem": "1",
+    "additionaliscoupon": "0",
+    "additionalrestrictions": "",
+    "remarks": "",
+    "groupid": "1",
+    "minpurchaseamount": "0.00",
+    "discounttype": ""
+   },
+   "items": [
+    {
+     "itemcode": "196807082216",
+     "itemtype": "1",
+     "rewardtype": "3",
+     "minqty": "1",
+     "maxqty": "",
+     "discountrate": "44.49",
+     "discountedprice": "49.90",
+     "discountedpricepermida": "49.900",
+     "bisweighted": "0"
+    },
+    {
+     "itemcode": "196807082223",
+     "itemtype": "1",
+     "rewardtype": "3",
+     "minqty": "1",
+     "maxqty": "",
+     "discountrate": "44.49",
+     "discountedprice": "49.90",
+     "discountedpricepermida": "49.900",
+     "bisweighted": "0"
+    },
+    {
+     "itemcode": "196807082230",
+     "itemtype": "1",
+     "rewardtype": "3",
+     "minqty": "1",
+     "maxqty": "",
+     "discountrate": "44.49",
+     "discountedprice": "49.90",
+     "discountedpricepermida": "49.900",
+     "bisweighted": "0"
+    },
+    {
+     "itemcode": "196807082247",
+     "itemtype": "1",
+     "rewardtype": "3",
+     "minqty": "1",
+     "maxqty": "",
+     "discountrate": "44.49",
+     "discountedprice": "49.90",
+     "discountedpricepermida": "49.900",
+     "bisweighted": "0"
+    },
+    {
+     "itemcode": "196807094837",
+     "itemtype": "1",
+     "rewardtype": "3",
+     "minqty": "1",
+     "maxqty": "",
+     "discountrate": "44.49",
+     "discountedprice": "49.90",
+     "discountedpricepermida": "49.900",
+     "bisweighted": "0"
+    }
+   ],
+   "clubs": [
+    "0"
+   ]
+  },
+  {
+   "fields": {
+    "promotionupdatetime": "2026-12-29T00:00:00.000",
+    "allowmultiplediscounts": "0",
+    "promotionid": "0001413049",
+    "promotiondescription": "חיתולי בייבי סופרים רמי לוי ב16.90 מעל 7",
+    "promotionstartdatetime": "2026-06-03T00:00:00.000",
+    "promotionenddatetime": "2027-01-03T23:59:00.000",
+    "promotionstarthour": "",
+    "promotionendhour": "",
+    "promotiondays": "",
+    "redemptionlimit": "3",
+    "minnoofitemoffered": "10",
+    "isgiftitem": "1",
+    "additionaliscoupon": "0",
+    "additionalrestrictions": "",
+    "remarks": "",
+    "groupid": "1",
+    "minpurchaseamount": "75.00",
+    "discounttype": ""
+   },
+   "items": [
+    {
+     "itemcode": "0000000000000",
+     "itemtype": "0",
+     "rewardtype": "0",
+     "minqty": "1",
+     "maxqty": "",
+     "discountrate": "",
+     "discountedprice": "",
+     "discountedpricepermida": "",
+     "bisweighted": "0"
+    },
+    {
+     "itemcode": "7290111094576",
+     "itemtype": "1",
+     "rewardtype": "3",
+     "minqty": "1",
+     "maxqty": "",
+     "discountrate": "42.12",
+     "discountedprice": "16.90",
+     "discountedpricepermida": "0.325",
+     "bisweighted": "0"
+    },
+    {
+     "itemcode": "7290111094866",
+     "itemtype": "1",
+     "rewardtype": "3",
+     "minqty": "1",
+     "maxqty": "",
+     "discountrate": "42.12",
+     "discountedprice": "16.90",
+     "discountedpricepermida": "0.402",
+     "bisweighted": "0"
+    },
+    {
+     "itemcode": "7290111095276",
+     "itemtype": "1",
+     "rewardtype": "3",
+     "minqty": "1",
+     "maxqty": "",
+     "discountrate": "42.12",
+     "discountedprice": "16.90",
+     "discountedpricepermida": "0.422",
+     "bisweighted": "0"
+    },
+    {
+     "itemcode": "7290111095566",
+     "itemtype": "1",
+     "rewardtype": "3",
+     "minqty": "1",
+     "maxqty": "",
+     "discountrate": "42.12",
+     "discountedprice": "16.90",
+     "discountedpricepermida": "0.469",
+     "bisweighted": "0"
+    }
+   ],
+   "clubs": [
+    "0"
+   ]
+  },
+  {
+   "fields": {
+    "promotionupdatetime": "2026-12-20T00:00:00.000",
+    "allowmultiplediscounts": "0",
+    "promotionid": "0001422061",
+    "promotiondescription": "האגיס אקסטרא קר 2ב78",
+    "promotionstartdatetime": "2026-08-09T00:00:00.000",
+    "promotionenddatetime": "2027-01-02T23:59:00.000",
+    "promotionstarthour": "",
+    "promotionendhour": "",
+    "promotiondays": "",
+    "redemptionlimit": "",
+    "minnoofitemoffered": "10",
+    "isgiftitem": "2",
+    "additionaliscoupon": "0",
+    "additionalrestrictions": "",
+    "remarks": "",
+    "groupid": "1",
+    "minpurchaseamount": "0.00",
+    "discounttype": ""
+   },
+   "items": [
+    {
+     "itemcode": "7290000205762",
+     "itemtype": "1",
+     "rewardtype": "10",
+     "minqty": "2",
+     "maxqty": "",
+     "discountrate": "16.84",
+     "discountedprice": "78.00",
+     "discountedpricepermida": "39.000",
+     "bisweighted": "0"
+    },
+    {
+     "itemcode": "7290000205915",
+     "itemtype": "1",
+     "rewardtype": "10",
+     "minqty": "2",
+     "maxqty": "",
+     "discountrate": "16.84",
+     "discountedprice": "78.00",
+     "discountedpricepermida": "1.083",
+     "bisweighted": "0"
+    },
+    {
+     "itemcode": "7290000262413",
+     "itemtype": "1",
+     "rewardtype": "10",
+     "minqty": "2",
+     "maxqty": "",
+     "discountrate": "16.84",
+     "discountedprice": "78.00",
+     "discountedpricepermida": "1.300",
+     "bisweighted": "0"
+    },
+    {
+     "itemcode": "7290111344503",
+     "itemtype": "1",
+     "rewardtype": "10",
+     "minqty": "2",
+     "maxqty": "",
+     "discountrate": "16.84",
+     "discountedprice": "78.00",
+     "discountedpricepermida": "1.219",
+     "bisweighted": "0"
+    },
+    {
+     "itemcode": "7290111347252",
+     "itemtype": "1",
+     "rewardtype": "10",
+     "minqty": "2",
+     "maxqty": "",
+     "discountrate": "16.84",
+     "discountedprice": "78.00",
+     "discountedpricepermida": "1.444",
+     "bisweighted": "0"
+    }
+   ],
+   "clubs": [
+    "0"
+   ]
+  },
+  {
+   "fields": {
+    "promotionupdatetime": "2026-12-30T00:00:00.000",
+    "allowmultiplediscounts": "0",
+    "promotionid": "0001432297",
+    "promotiondescription": "שוקולד ריטר 100גר 2ב18",
+    "promotionstartdatetime": "2026-11-29T00:00:00.000",
+    "promotionenddatetime": "2027-01-02T23:59:00.000",
+    "promotionstarthour": "",
+    "promotionendhour": "",
+    "promotiondays": "",
+    "redemptionlimit": "",
+    "minnoofitemoffered": "10",
+    "isgiftitem": "2",
+    "additionaliscoupon": "0",
+    "additionalrestrictions": "",
+    "remarks": "",
+    "groupid": "1",
+    "minpurchaseamount": "0.00",
+    "discounttype": ""
+   },
+   "items": [
+    {
+     "itemcode": "4000417019004",
+     "itemtype": "1",
+     "rewardtype": "10",
+     "minqty": "2",
+     "maxqty": "",
+     "discountrate": "29.69",
+     "discountedprice": "18.00",
+     "discountedpricepermida": "9.000",
+     "bisweighted": "0"
+    },
+    {
+     "itemcode": "4000417022004",
+     "itemtype": "1",
+     "rewardtype": "10",
+     "minqty": "2",
+     "maxqty": "",
+     "discountrate": "16.67",
+     "discountedprice": "18.00",
+     "discountedpricepermida": "9.000",
+     "bisweighted": "0"
+    },
+    {
+     "itemcode": "4000417025005",
+     "itemtype": "1",
+     "rewardtype": "10",
+     "minqty": "2",
+     "maxqty": "",
+     "discountrate": "16.67",
+     "discountedprice": "18.00",
+     "discountedpricepermida": "9.000",
+     "bisweighted": "0"
+    },
+    {
+     "itemcode": "4000417026002",
+     "itemtype": "1",
+     "rewardtype": "10",
+     "minqty": "2",
+     "maxqty": "",
+     "discountrate": "16.67",
+     "discountedprice": "18.00",
+     "discountedpricepermida": "9.000",
+     "bisweighted": "0"
+    },
+    {
+     "itemcode": "4000417211002",
+     "itemtype": "1",
+     "rewardtype": "10",
+     "minqty": "2",
+     "maxqty": "",
+     "discountrate": "16.67",
+     "discountedprice": "18.00",
+     "discountedpricepermida": "9.000",
+     "bisweighted": "0"
+    }
+   ],
+   "clubs": [
+    "0"
+   ]
+  }
+ ]
+}
